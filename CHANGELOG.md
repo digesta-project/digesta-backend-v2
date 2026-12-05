@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The chain provider loads Kreivo's metadata V15, with its runtime APIs;
+  the transactions it signs are the same.
 - Removing a passkey ends the sessions it opened, except the session that
   removed it. Operations those sessions sent before may still run. The
   `sessions` table has a new column: start with fresh PostgreSQL.

@@ -75,6 +75,11 @@ impl Key {
 impl State {
     async fn connect(url: &str) -> Result<Self> {
         let sube = Box::pin(Sube::connect(url)).await?;
+        // Metadata V15 lists the runtime APIs; none means sube fell back to V14.
+        tracing::info!(
+            runtime_apis = sube.metadata().apis.len(),
+            "runtime metadata loaded"
+        );
         let pass = PassRuntimeConfig::discover(sube.metadata())?;
         for pallet in ["Contracts", "Assets"] {
             if sube.metadata().pallet_by_name(pallet).is_none() {

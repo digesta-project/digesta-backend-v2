@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- serde_json 1.0.157 fixes RUSTSEC-2026-0650, crafted JSON parsed into a
+  `Value` getting past the nesting limit and overflowing the stack (axum turns
+  on the `raw_value` feature it needs), and RUSTSEC-2026-0649, a `RawValue`
+  deserialized from a `Map` that may hold invalid JSON.
 - The chain provider loads Kreivo's metadata V15, with its runtime APIs;
   the transactions it signs are the same.
 - Removing a passkey ends the sessions it opened, except the session that

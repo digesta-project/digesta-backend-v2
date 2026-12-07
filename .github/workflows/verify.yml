@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # The command runner the jobs run their checks with (`justfile`).
+  JUST_VERSION: 1.59.0
+
 jobs:
   app:
     runs-on: ubuntu-latest
@@ -42,8 +46,10 @@ jobs:
               echo "$pg_bindir" >> "$GITHUB_PATH"
             fi
           done
+      - name: Install just
+        run: cargo install just --version "$JUST_VERSION" --locked
       - name: Verify the application
-        run: bash tools/verify.sh app
+        run: just check
 
   fork:
     runs-on: ubuntu-latest
@@ -83,8 +89,10 @@ jobs:
             "https://github.com/$GITHUB_REPOSITORY/releases/download/$KREIVO_SNAPSHOT_TAG/$KREIVO_SNAPSHOT_FILE"
           echo "$KREIVO_SNAPSHOT_SHA256  $snapshot" | sha256sum --check
           echo "KREIVO_FORK_SNAPSHOT=$snapshot" >> "$GITHUB_ENV"
+      - name: Install just
+        run: cargo install just --version "$JUST_VERSION" --locked
       - name: Verify the API on a fork of Kreivo
-        run: bash tools/verify.sh fork
+        run: just fork
 
   dependencies:
     runs-on: ubuntu-latest
@@ -98,11 +106,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch
         with:
           toolchain: 1.96.1
-      - name: Install the dependency checkers
+      - name: Install just and the dependency checkers
         run: |
-          cargo install cargo-deny --version 0.20.2 --locked
-          cargo install cargo-audit --version 0.23.0 --locked
+          cargo install just --version "$JUST_VERSION" --locked
+          just setup security
       # Advisories are fetched when the job runs, so a new one can fail it on
       # an unchanged lock file.
       - name: Check licences, sources and advisories
-        run: bash tools/verify.sh dependencies
+        run: just dependencies

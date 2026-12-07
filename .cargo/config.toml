@@ -1,8 +1,2 @@
-[alias]
-check-all = "check --workspace --all-targets --all-features --locked"
-clippy-all = "clippy --workspace --all-targets --all-features --locked -- -D warnings"
-test-all = "test --workspace --all-targets --all-features --locked"
-doc-test = "test --workspace --all-features --doc --locked"
-
 [net]
 retry = 2

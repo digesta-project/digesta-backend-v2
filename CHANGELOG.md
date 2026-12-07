@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The documentation is the README, `CONTRIBUTING.md`, `SECURITY.md` and four
+  pages in `docs/`: architecture, marketplace, operations and security. The
+  status, verification, Compose, preview, rename, ADR and per-topic operations
+  and security pages are merged into them or removed, with the preview
+  deployment's scripts (`infra/preview/`), `.env.example`, `migrations/` and the
+  licence notice. `LICENSE` holds the Apache-2.0 text.
 - The example Leptos frontend (`apps/example-web`) is removed, with its image,
   its Compose service and the WASM check. Compose runs PostgreSQL, the API and
   the gateway, which serves `/api/` and answers 404 elsewhere; a frontend runs
@@ -91,7 +97,7 @@
   API on a fork.
 - Renamed the product to Digesta, including backend image packages, browser
   configuration, session cookie and local development defaults. GHCR uses the
-  repository owner's namespace. See `docs/project/digesta-rename.md` before
+  repository owner's namespace. See the environment notes in `docs/operations.md` before
   reusing an existing local environment.
 - Added `.github/workflows/release.yml`: `v*.*.*` tags on `master` run fmt,
   clippy, Cargo tests and doc tests, then publish `digesta-api`,

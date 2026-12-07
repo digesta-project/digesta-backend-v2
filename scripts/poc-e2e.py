@@ -2,7 +2,7 @@
 """Exercise the REST API on a fork of Kreivo, with a disposable PostgreSQL.
 
 Run after building the api and its `soft_passkey` example, with a snapshot of
-Kreivo (see ci/README.md). A release build (`--binaries target/release`) runs
+Kreivo (see CONTRIBUTING.md). A release build (`--binaries target/release`) runs
 the fork much faster. PostgreSQL binaries (`initdb`, `pg_ctl`, `psql`) are
 required; no Docker or real tokens are used.
 """
@@ -160,7 +160,7 @@ class SoftPasskey:
     def __init__(self, stack, binaries):
         helper = binaries / "examples/soft_passkey"
         require(helper.is_file(), f"{helper} is missing: `cargo test -p api --no-run`, with the "
-                "profile of the api, builds it (see ci/README.md)")
+                "profile of the api, builds it (see CONTRIBUTING.md)")
         # It writes nothing of a request to its standard error.
         self.process = subprocess.Popen([str(helper)], stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE)
@@ -976,7 +976,7 @@ if __name__ == "__main__":
     arguments = parser.parse_args()
     for binary in ("api", "examples/soft_passkey"):
         require((arguments.binaries / binary).is_file(),
-                f"{arguments.binaries / binary} is missing (see ci/README.md)")
+                f"{arguments.binaries / binary} is missing (see CONTRIBUTING.md)")
     for scenario in (exercise, exercise_multi_milestone, exercise_dispute, exercise_auxiliary,
                      seed_development_actors, stop_the_provider_mid_command):
         run_on_fork(arguments.binaries.resolve(), arguments.kreivo_snapshot.resolve(), scenario)

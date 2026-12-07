@@ -1,6 +1,6 @@
-# REST adapter
+# API
 
-The adapter owns identity, sessions, descriptive content, catalog names, task
+The API owns identity, sessions, descriptive content, catalog names, task
 text/progress, durable operations and notifications in PostgreSQL. Enforceable business facts remain
 in the contracts on the fork of Kreivo. Frontends use the same
 REST routes and authenticated SSE; no frontend assets or arbitrary signing API are
@@ -16,7 +16,7 @@ matches current integer mock amounts. No balance, price or asset is converted.
 Set optional `PLATFORM_CONFIG_PATH` to a readable JSON file with the response
 shape to serve another profile. Use the bundled
 [example](src/platform/default.json) as a starting point. Mount the file
-read-only in the adapter container and set the variable to its container path.
+read-only in the API container and set the variable to its container path.
 No rebuild is needed. Restart to apply changes; all replicas must use the same
 file. Invalid explicit configuration prevents startup instead of serving the
 default. The file is limited to 64 KiB, each string to 4,000 UTF-8 bytes and
@@ -27,7 +27,7 @@ Brief `projectType` accepts each exact configured label, including spaces,
 and the legacy values Other, SmartContract, Frontend, MVP, Audit and MobileApp.
 Unknown values return 400. Saved types remain readable after configuration
 changes; edits must use a currently allowed value. No migration is needed,
-but rolling back to an older enum-only adapter after saving custom values
+but rolling back to an older enum-only API after saving custom values
 requires compatibility handling. This config represents one profile per
 deployment; it does not create multi-tenant isolation or generic external
 identity storage. Render terminology as text and icons as library identifiers.
@@ -40,7 +40,7 @@ environment variables; only `ADAPTER_DATABASE_URL` and `KREIVO_COMMUNITY` are
 optional:
 
 - `ADAPTER_DATABASE_URL`: PostgreSQL URL for a non-Compose deployment. If unset,
-  the adapter uses `postgres://digesta:digesta-local-only@postgres:5432/digesta_adapter`,
+  the API uses `postgres://digesta:digesta-local-only@postgres:5432/digesta_adapter`,
   valid for the default local Compose service. Set an explicit secure URL elsewhere.
 - `KREIVO_URL`: `fork:<path to a snapshot of Kreivo>`.
 - `KREIVO_DATA_DIR`: where the fork and its state are saved. Keep it with the
@@ -92,8 +92,9 @@ lifetime is the session's.
 - A password that is lost cannot be reset: nothing but its device, or a
   passkey for the calls a passkey may make, speaks for the account.
 
-A fresh PostgreSQL schema is initialized before admission; compatible state reopens,
-and unmarked existing schemas are rejected without modifying their data. `/ready` checks PostgreSQL and the chain.
+`schema.sql` initializes a fresh PostgreSQL schema before admission; compatible state reopens,
+and unmarked existing schemas are rejected without modifying their data. There is no
+migration: an incompatible store fails startup instead of being converted or reset. `/ready` checks PostgreSQL and the chain.
 Argon2 work runs on blocking workers with
 bounded admission. Sessions use opaque hashed tokens, HttpOnly SameSite=Lax cookies,
 and session-bound CSRF tokens. A password change replaces the account's device
@@ -115,13 +116,13 @@ provider instance changed after its submission stays `OutcomeUnknown`. The
 API never creates a replacement business operation. A finalized receipt still
 has an independent execution outcome.
 
-Provider events and ingestion cursors commit together. SSE resumes using adapter
+Provider events and ingestion cursors commit together. SSE resumes using the API's
 notification IDs and never marks notifications read. Read state changes only via
 the explicit authorized mutation. The public worker directory strips reservation project IDs.
 
-The adapter also exposes canonical `/api/task-storages/{storageId}` and task
+The API also exposes canonical `/api/task-storages/{storageId}` and task
 routes while retaining project-nested write aliases. Descriptive profile edits
-are adapter-local, not business commands; mock Bramp mutations are business
+are API-local, not business commands; mock Bramp mutations are business
 commands. Workers can submit skill requests, and only the operator can
 approve or reject them; approval does not qualify the requester automatically.
 Passkey registration, listing, removal and username-first login use the same
@@ -139,7 +140,7 @@ cargo test -p api --all-features --locked
 cargo clippy -p api --all-targets --all-features --locked -- -D warnings
 ```
 
-Adapter tests require a disposable PostgreSQL instance via
+The tests require a disposable PostgreSQL instance via
 `TEST_ADAPTER_DATABASE_URL`; see `src/tests.rs`. Most run the API against a
 fake of the chain: pass accounts by username, and the wallet and provider
 routes the fork answers. Passkeys need the fork. The `on_a_fork` tests need a snapshot of Kreivo

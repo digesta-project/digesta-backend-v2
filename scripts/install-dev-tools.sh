@@ -13,10 +13,8 @@ case "${1:-app}" in
   app)
     rustup show active-toolchain
     rustup component add rustfmt clippy
-    echo "Rust application tools ready. PostgreSQL server tools and Python 3 are also required; see ci/README.md."
+    echo "Rust application tools ready. PostgreSQL server tools and Python 3 are also required; see CONTRIBUTING.md."
     ;;
   --security) install_tool cargo-deny 0.20.2; install_tool cargo-audit 0.23.0 ;;
-  --coverage) install_tool cargo-llvm-cov ;;
-  --miri) rustup toolchain install nightly --profile minimal --component miri ;;
-  *) echo "Usage: bash scripts/install-dev-tools.sh [app|--security|--coverage|--miri]" >&2; exit 2 ;;
+  *) echo "Usage: bash scripts/install-dev-tools.sh [app|--security]" >&2; exit 2 ;;
 esac

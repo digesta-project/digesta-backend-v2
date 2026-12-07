@@ -2,109 +2,104 @@
 
 The backend is one process, the API, with PostgreSQL. It runs the Dao and
 Project contracts on an in-process fork of Kreivo and saves the fork beside its
-database. Frontends use the public REST/JSON and SSE API.
+database. Frontends are built and served on their own and use only the public
+REST/JSON and SSE API, documented in OpenAPI; the API serves no frontend assets
+and has no frontend-specific server functions.
 
 | Owner | Authoritative data | Storage |
 |---|---|---|
-| Adapter (API) | Identity/sessions, profiles, immutable content, catalog names/uniqueness, task text/progress, accepted dispute snapshots, operations and notifications | PostgreSQL |
-| Contracts on the fork | Pass accounts and their devices, catalog IDs/qualification facts, calendars, commercial terms, task IDs/allocator/assignees, lifecycle, exact funds and reputation | The fork's state, saved in the data directory |
-| Chain provider | Nonces, receipts and core events of commands, the Dao's address, open sessions (not their keys) | `state.json` in the same data directory |
+| API | Identity and sessions, profiles, immutable content, catalog names and their uniqueness, task text and progress, accepted dispute snapshots, operations and notifications | PostgreSQL |
+| Contracts on the fork | Pass accounts and their devices, catalog IDs and qualifications, calendars, commercial terms, task IDs, allocator and assignees, lifecycle, exact funds and reputation | The fork's state, saved in the data directory |
+| Chain provider | Nonces, receipts and contract events of commands, the Dao's address, open sessions (not their keys) | `state.json` in the same data directory |
 | Frontend | Presentation and local UI state | No authoritative business store |
 
-The adapter reaches the contracts through the provider interface of
+The API reaches the contracts through
 [chain-provider](../crates/chain-provider/README.md), in its own process. Public
-DTOs live in `crates/protocol`; storage models remain private. The accepted
-[architecture decision](architecture/adr/0001-rest-and-independent-frontends.md)
-records the REST/frontend boundary.
+types live in `crates/protocol`; storage models stay private.
 
 ## Execution
 
-[chain-provider](../crates/chain-provider/README.md) routes each command to
-its contract message, dry-runs it and, if the contracts accept it, submits it in
-a Kreivo transaction signed with the account's session key. It records nonces,
-receipts and events and saves the fork after every command. Browser-safe values
-and wire messages live in `protocol`; chain access goes through `crates/kreivo`
-on one thread behind a bounded queue.
+chain-provider routes each command to its contract message, dry-runs it and, if
+the contracts accept it, submits it in a Kreivo transaction signed with the
+account's session key. It records nonces, receipts and events and saves the
+fork after every command. Chain access goes through `crates/kreivo`, on one
+thread behind a bounded queue. The fork produces a block per transaction; no
+node runs.
 
-For a core mutation, the adapter records the original request and immutable
+For a contract write, the API records the original request and its immutable
 content, submits the call and reconciles its receipt. Work is ordered per
-account. An uncertain outcome retains its original intent, blocks
-conflicting work and sends the same call again; it cannot invent a
-replacement operation. A chain provider that may hold a write it did not
-save [stops](../crates/chain-provider/README.md#what-it-keeps), so a call
-sent again runs at most once.
+account. An uncertain outcome keeps its original intent, blocks conflicting
+work and sends the same call again; it never invents a replacement operation.
+A chain provider that may hold a write it did not save
+[stops](../crates/chain-provider/README.md#what-it-keeps), so a call sent again
+runs at most once.
 
-Contracts use ordinary ink fields and keyed collections; Project history scans
-still have finite gas/memory costs. The fork produces a block per transaction;
-no node runs.
+The contracts use ordinary ink fields and keyed collections; scans of a
+project's history still cost finite gas and memory.
 
 ## Content and tasks
 
-The adapter owns names, descriptions, proposal documents, catalog/request text,
-lifecycle reasons and evidence. Core retains contextual commitments and independently
-enforces numeric terms, captured compensation, revisions, permissions and lifecycle.
-Public reads check visibility, then verify the selected content. Missing/tampered
-content fails explicitly; there is no predecessor text fallback or invented data.
-Raw core authorization and financial operations use core facts.
+The API owns names, descriptions, proposal documents, catalog and request
+text, lifecycle reasons and evidence. The contracts keep commitments to that
+content and enforce numeric terms, compensation, revisions, permissions and
+lifecycle on their own. Public reads check visibility, then verify the content
+against its commitment: missing or altered content fails explicitly, with no
+fallback text. Authorization and money use the contracts' facts.
 
-Catalog name admission uses the existing operation queue. Skill uniqueness follows
-Rust whitespace-collapse/lowercase and full normalized-byte comparison. Pending
-uncertain submissions retain reservations. Actual IDs and skill origin are confirmed
-in core; the API does not predict them from a stale snapshot. Details and signed
-encodings are in the [ownership note](https://github.com/digesta-project/digesta-backend-v2/blob/af0c1cf1192c93bc6bd4c3b03b62057f35a318ae/specs/0015-adapter-core-boundary/spec.md).
+Catalog names are admitted through the operation queue. Skill names are unique
+after collapsing whitespace and lowercasing. Uncertain submissions keep their
+reservations. The contracts confirm the actual IDs and a skill's origin; the
+API does not predict them from a stale snapshot.
 
-Task creation/deletion and membership changes are core transactions, including
-empty tasks. Core owns the actual global allocator; the API keeps an integrity
-mirror. Core confirmation and durable API materialization are both required before
-completion. Unchanged-assignee content edits and progress edits commit in the API
-with their task result and notifications, without provider signatures/receipts/cursors.
-A finalized operation contains exactly one known result source.
+Creating or deleting a task and changing its members are contract
+transactions, empty tasks included. The contracts own the global task
+allocator; the API keeps a mirror to check it. An operation completes only
+after the contracts confirm it and the API stores its result. Content and
+progress edits that keep the assignees commit in the API alone, with their
+task result and notifications. A finalized operation has exactly one result:
+a receipt or a task result.
 
-Milestone dispute/cancellation admission captures immutable confirmed task content
-and an edit hold. Unresolved membership changes block snapshot admission. Uncertainty
-retains the hold; a failed dispute releases it; a confirmed freeze rejects later
-edits under the lifecycle guard. Planning disputes preserve task editing. Frozen
-reads require verified case context and never reconstruct an invented historical
-snapshot from current tasks.
+Opening a dispute or cancelling a milestone captures the confirmed task content
+and holds edits. Unresolved membership changes block that capture. An
+uncertain outcome keeps the hold; a failed dispute releases it; a confirmed
+freeze rejects later edits. Planning disputes leave task editing open. Frozen
+reads show the captured case and never rebuild it from current tasks.
 
 ## Notifications and visibility
 
-Core Project events select recipients using membership at core execution, including
-direct core calls. Task-only visibility is distinct from contractual participant,
-private-channel and evaluation access. API content and ingestion timestamps cannot
-change a core event's audience.
+Project events from the contracts select their recipients by membership when
+the contract call ran, direct calls included. Task-only visibility is separate
+from contractual participation, private channels and evaluation access. API
+content and timestamps cannot change an event's audience.
 
-Provider event ingestion and its recipient notifications/cursor commit together.
-API task notifications share the same notification-ID sequencing lock and commit
-with their task changes. Notification IDs, not provider/task cursors, drive public
-SSE resume and deduplication. Receipt reconciliation remains authoritative when an
-operation response is lost. Reading or receiving a notification does not mark it read.
+Ingesting an event commits together with its recipients' notifications and
+the cursor. The API's own task notifications share the same sequence. Public
+SSE resumes and deduplicates by notification ID, not by provider or task
+cursor. Receipt reconciliation stays authoritative when an operation's
+response is lost. Receiving or reading a notification does not mark it read.
 
-SSE uses the authenticated session, rechecks expiry/revocation, and sends keepalives
-every 15 seconds. Delivery reads pages of 100 through a 32-item channel and closes
-a stream after a five-second blocked send. Nginx disables buffering/cache. These
-are transport bounds, not a measured production connection-capacity guarantee.
-There is no broker, webhook consumer or separate ingestion service.
+SSE uses the authenticated session, rechecks expiry and revocation, and sends a
+keepalive every 15 seconds. It reads pages of 100 through a 32-item channel and
+closes a stream after a send blocked for five seconds; nginx disables
+buffering. These are transport bounds, not a measured capacity. There is no
+broker, webhook or separate ingestion service.
 
 ## Recovery
 
-Backups preserve PostgreSQL and the fork's data directory together, plus the
-derivation secret. The fork's state alone omits API-owned content. Stop admission and reconcile
-uncertain operations before backup or replacement. The development installation
-uses clean data; no historical import or rollback converter is shipped. Existing
-incompatible stores fail startup rather than being silently reset. See
-[disaster recovery](operations/disaster-recovery.md).
+A backup holds PostgreSQL and the fork's data directory together, plus the
+derivation secret; the fork alone lacks the API's content. Stop admission and
+reconcile uncertain operations first. An incompatible existing store fails
+startup instead of being reset, and no import or rollback converter is
+shipped. See [operations](operations.md#backup-and-recovery).
 
 ## Assets
 
-The platform profile's `currency` describes payment display metadata, configured
-through `PLATFORM_CONFIG_PATH`. Its bundled `UNIT` value is a development placeholder.
-The current providers still use one local payment asset (fixture ID 1); changing
-the profile does not select another asset. DAO-configured payment and governance
-assets are separate future concerns, and neither is assumed to be the native token.
-
-Bloque stays available as one future on/off-ramp provider. It is not yet wired into
-the account top-up API.
+The platform profile's `currency` describes how payments are displayed
+(`PLATFORM_CONFIG_PATH`); its bundled `UNIT` is a placeholder. Payments use one
+asset on the fork (ID 1); changing the profile does not select another.
+DAO-configured payment and governance assets are future work, and neither is
+assumed to be the native token. The Bloque client is a candidate on/off-ramp,
+not wired into account top-ups.
 
 ## Signing
 
@@ -114,4 +109,4 @@ when a request carries it, and stores no seed. A passkey is a second device,
 limited to contract calls and opening sessions. Either opens a session whose
 key, limited to `Contracts.call`, the API keeps in memory for 15 minutes and
 signs the user's commands with. The administrator's pass account is the Dao's
-operator. A browser-held session key is the target for live Kreivo.
+operator. On live Kreivo the session key is meant to live in the browser.

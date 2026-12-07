@@ -30,7 +30,7 @@ export KREIVO_SNAPSHOT="$DIGESTA_LOCAL_DIR/kreivo.snap"
 (umask 077; set -C
  python3 -c 'import secrets; print(secrets.token_urlsafe(24))' > "$DIGESTA_LOCAL_DIR/secrets/bootstrap-admin-password"
  python3 -c 'import secrets; print(secrets.token_hex(32))' > "$DIGESTA_LOCAL_DIR/secrets/derivation-secret")
-docker compose -f tools/compose.yaml up --build -d --wait
+docker compose -f tools/compose.yaml up --build -d --wait   # or: just up
 ```
 
 Never generate new secrets over an existing environment, and never put these
@@ -65,7 +65,7 @@ is more than about three weeks behind. The snapshot file must stay at
   `ADAPTER_POSTGRES_PASSWORD`, set `ADAPTER_DATABASE_URL` with the same
   password.
 
-`docker compose -f tools/compose.yaml down` stops the stack and keeps the
+`docker compose -f tools/compose.yaml down` (`just down`) stops the stack and keeps the
 volume and `data/chain`. `ps`, `logs --tail=100` and `exec gateway nginx -t`
 inspect it. Image tags are local development tags, not release digests.
 

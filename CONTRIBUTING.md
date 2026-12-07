@@ -27,18 +27,19 @@ requirement. For dependencies, follow [security](docs/security.md#dependencies).
 
 ## Verify
 
-For native development use Rust 1.96.1 (rustfmt and Clippy), Python 3 and the
-PostgreSQL server tools `initdb`, `pg_ctl` and `psql` on `PATH` (on
+For native development use Rust 1.96.1, [just](https://github.com/casey/just)
+(`cargo install just --locked --version 1.59.0`, the version CI uses), Python 3
+and the PostgreSQL server tools `initdb`, `pg_ctl` and `psql` on `PATH` (on
 Debian/Ubuntu, the `postgresql` package's versioned `bin` directory), as a
-non-root user:
+non-root user. `just` lists the commands.
 
 ```sh
-bash tools/install-dev-tools.sh
-bash tools/verify.sh app
+just setup
+just check
 ```
 
-This runs formatting, check, strict Clippy, the workspace tests, doctests and
-the build. `tools/test_postgres.py` starts a disposable PostgreSQL for the
+`check` runs formatting, strict Clippy, the workspace tests, doctests and the
+build. `tools/test_postgres.py` starts a disposable PostgreSQL for the
 tests; `TEST_ADAPTER_DATABASE_URL` can name an existing **test** database
 instead, where tests create their own schemas. When `/tmp` is in memory, keep
 `TMPDIR` and Cargo's target directory on disk.
@@ -51,8 +52,7 @@ the one its `verify.yml` names and checks its SHA-256:
 
 ```sh
 gh release download kreivo-snapshot-41144847 --pattern kreivo-41144847.snap
-export KREIVO_FORK_SNAPSHOT=$PWD/kreivo-41144847.snap
-bash tools/verify.sh fork
+just fork kreivo-41144847.snap
 ```
 
 It brings a copy of the snapshot's clock to today with the `catch_up` example
@@ -65,13 +65,8 @@ the fork tests build), and a command whose save fails, after which the API
 exits and starts again. They are API checks, not browser checks. The checks
 build in release mode: the fork interprets Kreivo's runtime.
 
-To run only the scenarios:
-
-```sh
-cargo build -p api --release --locked
-cargo test -p api --release --locked --no-run
-python3 tools/e2e.py --binaries target/release --kreivo-snapshot "$KREIVO_FORK_SNAPSHOT"
-```
+`just e2e <snapshot>` runs only the scenarios; give it a snapshot brought to
+today, or every start of the API catches up first.
 
 Replace the snapshot after a runtime upgrade of Kreivo, or when catching up
 gets slow (about monthly): make one with the `fork_snapshot` example of
@@ -83,10 +78,10 @@ file name and digest in `verify.yml`, here and in
 ### Dependencies and containers
 
 ```sh
-bash tools/install-dev-tools.sh --security
-bash tools/verify.sh dependencies   # cargo deny and cargo audit
-bash tools/verify.sh containers     # Compose and gateway checks, then the API image
-python3 tools/check_compose.py --config-only # Compose rendering only, no Docker daemon
+just setup security   # cargo-deny and cargo-audit, at the versions CI uses
+just dependencies     # cargo deny and cargo audit
+just containers       # Compose and gateway checks, then the API image
+python3 tools/check_compose.py --config-only   # Compose rendering only, no Docker daemon
 ```
 
 The container check needs a Docker daemon, reads no secrets and publishes
@@ -94,7 +89,8 @@ nothing; CI does not run it.
 
 ### CI
 
-[Verify](.github/workflows/verify.yml) runs `app`, `dependencies` and `fork` for
+[Verify](.github/workflows/verify.yml) runs `just check`, `just dependencies`
+and `just fork` for
 pull requests and pushes to `master`, and is the verification step of
 [Release](.github/workflows/release.yml). Actions are pinned by commit,
 checkout credentials are not kept, and jobs have read-only access.

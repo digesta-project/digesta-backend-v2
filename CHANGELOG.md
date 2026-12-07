@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A `justfile` holds the project's commands: `just check`, `just fork`,
+  `just e2e`, `just dependencies`, `just containers`, `just setup`, `just up`
+  and `just down`. It replaces `tools/verify.sh`, `tools/install-dev-tools.sh`
+  and the cargo aliases in
+  `.cargo/config.toml`. CI installs just 1.59.0 with `cargo install --locked`.
 - The repository is flatter: the API is in `api/` (was `services/api`), with
   its OpenAPI document `api/openapi.json` (was `contracts/openapi.json`), and
   Compose, the API's Dockerfile, the gateway, the checks and the scripts are in

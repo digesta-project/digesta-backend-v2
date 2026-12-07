@@ -35,6 +35,11 @@ async fn main() -> Result<(), Error> {
         .with_writer(std::io::stderr)
         .try_init()
         .map_err(|_| Error::Internal)?;
+    if log::set_logger(&LogRecords).is_ok() {
+        log::set_max_level(log::LevelFilter::Info);
+    } else {
+        tracing::warn!("another logger takes the records of crates that use `log`");
+    }
     let config = tokio::task::spawn_blocking(Config::from_env).await??;
     let bind_addr = config.bind_addr.clone();
     let app = Arc::new(App::new(config).await?);
@@ -106,6 +111,40 @@ async fn main() -> Result<(), Error> {
         }
     }
     outcome
+}
+
+/// Prints the records of crates that log through `log` with the rest: the
+/// fork's and the Kreivo runtime's on it (target `runtime`) from info, every
+/// other crate's (the chain SDK's, the database driver's...) from warn: the
+/// SDK logs each request to a node at info.
+struct LogRecords;
+
+impl log::Log for LogRecords {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        let target = metadata.target();
+        let fork = target == "runtime" || target.starts_with("sube_fork");
+        metadata.level()
+            <= if fork {
+                log::Level::Info
+            } else {
+                log::Level::Warn
+            }
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        if !self.enabled(record.metadata()) {
+            return;
+        }
+        let (from, message) = (record.target(), record.args());
+        match record.level() {
+            log::Level::Error => tracing::error!(from, "{message}"),
+            log::Level::Warn => tracing::warn!(from, "{message}"),
+            log::Level::Info => tracing::info!(from, "{message}"),
+            log::Level::Debug | log::Level::Trace => {}
+        }
+    }
+
+    fn flush(&self) {}
 }
 
 async fn shutdown() -> Result<(), Error> {

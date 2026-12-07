@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The API's log shows the warnings and errors of crates that use `log`, and
+  on a fork the fork's and the Kreivo runtime's records from info. When the
+  fork drops a transaction while building its block, a warning reports the
+  head's state: scheduler backlog, the last block's weight and mode, the
+  pending clock jump, the transaction's declared weight and the clock.
 - serde_json 1.0.157 fixes RUSTSEC-2026-0650, crafted JSON parsed into a
   `Value` getting past the nesting limit and overflowing the stack (axum turns
   on the `raw_value` feature it needs), and RUSTSEC-2026-0649, a `RawValue`

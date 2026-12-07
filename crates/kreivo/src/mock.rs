@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 
 use blake2::{Blake2b, Digest, digest::consts::U16};
-use parity_scale_codec::{Decode, Encode};
+use parity_scale_codec::{Compact, Decode, Encode};
 use protocol::AccountId32;
 use sube::fork::{Diff, SharedFork};
 use sube::metadata::StorageKey;
@@ -615,6 +615,76 @@ impl State {
         // ContractInfo starts with its `trie_id`.
         Vec::<u8>::decode(&mut &info[..])
             .map_err(|error| Error::Decode(format!("ContractInfo: {error}")))
+    }
+
+    /// Log the head's state when the fork dropped `extrinsic` while building
+    /// its block, after validation had accepted it. The block it was dropped
+    /// from is discarded: the weights read are the head's, the last block
+    /// built, and the pending relay blocks are the jump that block was given.
+    /// A refusal at validation is worded "invalid transaction: ..." and is not
+    /// logged. Reads that fail log as missing.
+    pub(crate) fn note_dropped(&mut self, extrinsic: &sube::EncodedExtrinsic, error: &Error) {
+        let Error::Rejected { reason, .. } = error else {
+            return;
+        };
+        let Ok(fork) = self.fork() else { return };
+        if reason.starts_with("invalid transaction:") {
+            return;
+        }
+        let value = |pallet: &str, item: &str| -> Option<Vec<u8>> {
+            let metadata = self.sube.metadata();
+            let entry = metadata.pallet_by_name(pallet)?;
+            let no_keys: &[&str] = &[];
+            let key = StorageKey::build_with_registry(&metadata.registry, entry, item, no_keys)
+                .ok()?
+                .key();
+            let fork = fork.borrow();
+            fork.storage(fork.head_index(), None, &key)
+        };
+        let u32_of = |bytes: Option<Vec<u8>>| bytes.and_then(|b| u32::decode(&mut &b[..]).ok());
+        let incomplete_since = u32_of(value("Scheduler", "IncompleteSince"));
+        let block_weight_mode = value("ParachainSystem", "BlockWeightMode").map(|b| hex0x(&b));
+        // PerDispatchClass<Weight>: normal, operational, mandatory.
+        let block_weight = value("System", "BlockWeight")
+            .and_then(|b| <[Compact<u64>; 6]>::decode(&mut &b[..]).ok())
+            .map(|w| format!("{:?}", w.map(|part| part.0)));
+        // Negative when the head is ahead of the wall clock.
+        let behind_ms = self.timestamp().ok().and_then(|head| {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?;
+            Some(i128::try_from(now.as_millis()).ok()? - i128::from(head))
+        });
+        // TransactionPaymentApi::query_info(extrinsic, len) ->
+        // RuntimeDispatchInfo { weight, class, partial_fee }.
+        let declared = u32::try_from(extrinsic.bytes.len()).ok().and_then(|len| {
+            let parameters = [&extrinsic.bytes[..], &len.encode()].concat();
+            let head = fork.borrow().head_index();
+            let output = fork
+                .borrow_mut()
+                .call(head, "TransactionPaymentApi_query_info", &parameters)
+                .ok()?;
+            let (ref_time, proof_size, class) =
+                <(Compact<u64>, Compact<u64>, u8)>::decode(&mut &output[..]).ok()?;
+            Some(format!("{}/{} class {class}", ref_time.0, proof_size.0))
+        });
+        let fork = fork.borrow();
+        let (relay_number, _) = fork.relay_clock();
+        tracing::warn!(
+            call = %format_args!("{}/{}", extrinsic.call.pallet, extrinsic.call.call),
+            %reason,
+            head = fork.head().number,
+            blocks_built = fork.blocks().len().saturating_sub(1),
+            relay_number,
+            pending_relay_blocks = fork.next_relay_number().saturating_sub(relay_number),
+            ?incomplete_since,
+            ?behind_ms,
+            ?block_weight_mode,
+            ?block_weight,
+            ?declared,
+            len = extrinsic.bytes.len(),
+            "the fork dropped a transaction while building its block"
+        );
     }
 
     fn save(&self, path: &std::path::Path) -> Result<()> {

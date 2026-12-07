@@ -11,7 +11,7 @@ use pass::webauthn::{AssertionResponse, AttestationResponse};
 use pass::workflow::{ChallengeRequest, DeviceAttestation};
 use pass::{Account, DeviceFilter, DeviceId, HashedUserId, PassIdentity, Pending};
 use protocol::AccountId32;
-use sube::{DynValue, Mortality, PreparedCall, TransactionOptions, WaitFor};
+use sube::{DynValue, Mortality, PreparedCall, TransactionOptions};
 
 use crate::{Error, Key, Receipt, Result, worker::State};
 
@@ -433,10 +433,6 @@ impl State {
         credential: DynValue,
     ) -> Result<Receipt> {
         let extrinsic = request.pending.finish(credential, self.sube.metadata())?;
-        let receipt = self
-            .sube
-            .submit_transaction(&extrinsic, WaitFor::Finalized)
-            .await?;
-        State::receipt(receipt)
+        self.submit_built(&extrinsic).await
     }
 }

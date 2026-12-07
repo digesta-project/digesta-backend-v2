@@ -6,8 +6,8 @@ use core::pin::Pin;
 use pass::{Account, PassRuntimeConfig, SessionAuthorizer};
 use protocol::AccountId32;
 use sube::{
-    Backend, DispatchOutcome, DynValue, ExtrinsicAssembler, PreparedCall, Sube, TransactionOptions,
-    TransactionReceipt, WaitFor,
+    Backend, DispatchOutcome, DynValue, EncodedExtrinsic, ExtrinsicAssembler, PreparedCall, Sube,
+    TransactionOptions, TransactionReceipt, WaitFor,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -147,11 +147,24 @@ impl State {
             .sube
             .build_transaction(call, authority, TransactionOptions::default())
             .await?;
-        let receipt = self
+        self.submit_built(&extrinsic).await
+    }
+
+    /// Submit a signed transaction and wait for its block to be finalized.
+    pub(crate) async fn submit_built(&mut self, extrinsic: &EncodedExtrinsic) -> Result<Receipt> {
+        let submitted = self
             .sube
-            .submit_transaction(&extrinsic, WaitFor::Finalized)
-            .await?;
-        Self::receipt(receipt)
+            .submit_transaction(extrinsic, WaitFor::Finalized)
+            .await;
+        match submitted {
+            Ok(receipt) => Self::receipt(receipt),
+            Err(error) => {
+                let error = Error::from(error);
+                #[cfg(feature = "fork")]
+                self.note_dropped(extrinsic, &error);
+                Err(error)
+            }
+        }
     }
 
     pub(crate) fn receipt(receipt: TransactionReceipt) -> Result<Receipt> {

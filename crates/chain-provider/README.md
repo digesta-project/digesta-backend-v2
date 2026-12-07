@@ -3,10 +3,10 @@
 The Dao and Project contracts on a fork of Kreivo, in the API's process. It
 is part of [moving the backend to Kreivo](https://github.com/digesta-project/digesta-backend-v2/issues/46).
 
-The API's business call sites and its operation pipeline talk to a provider
-interface, for everything about the contracts, and a wallet interface, for
-signatures. This crate serves both from the fork. Identity calls `Provider`
-directly: registration, login, password changes and passkeys.
+The API reads the contracts and sends its calls through `Requests`, at most 64
+at a time and each within 10 seconds. Its operation pipeline still asks a
+wallet interface for signatures, which this crate answers in process. Identity
+calls `Provider` directly: registration, login, password changes and passkeys.
 
 ## What it does
 
@@ -27,7 +27,7 @@ directly: registration, login, password changes and passkeys.
 - **Commands.** A command is routed to its contract message, dry-run, and, if
   the contracts accept it, submitted in a transaction signed by the session key
   of the account it comes from. Its receipt and its event are recorded in
-  `state.json`, in the shape of the provider interface. A command the contracts refuse gets a failed receipt
+  `state.json`, in the shape the API reads. A command the contracts refuse gets a failed receipt
   and is not submitted.
 - **Reads.** The snapshot and the other reads are decoded from the contracts
   on the fork's head, on the chain thread, so each read sees one state.

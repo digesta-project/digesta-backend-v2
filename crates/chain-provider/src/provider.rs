@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use kreivo::{
@@ -151,8 +151,8 @@ struct Inner {
     community: Option<Account>,
     data_dir: PathBuf,
     session_ms: u64,
-    router: OnceLock<axum::Router>,
-    token: String,
+    /// What [`Provider::requests`] shares: at most 64 under way.
+    permits: Arc<tokio::sync::Semaphore>,
 }
 
 /// The provider. Cheap to clone.
@@ -427,11 +427,7 @@ impl Provider {
             community: config.community.map(community_account),
             data_dir: config.data_dir.clone(),
             session_ms: u64::from(info.max_session_blocks) * RELAY_BLOCK_MS,
-            router: OnceLock::new(),
-            token: random::<32>()?
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect(),
+            permits: Arc::new(tokio::sync::Semaphore::new(64)),
         }));
         let _writer = provider.writer().await?;
         if let Some((state, _)) = saved {
@@ -1490,25 +1486,16 @@ impl Provider {
         Ok(value)
     }
 
-    /// The router of the provider's and the wallet's private interfaces, for
-    /// requests made in this process with [`Provider::token`].
-    ///
-    /// # Errors
-    /// Does not fail in practice: the token is always long enough.
-    pub fn router(&self) -> Result<axum::Router, Error> {
-        if let Some(router) = self.0.router.get() {
-            return Ok(router.clone());
-        }
-        let router = transport::router(self.clone(), &self.0.token)
-            .map_err(Error::Provider)?
-            .merge(crate::wallet::router(self.clone()));
-        Ok(self.0.router.get_or_init(|| router).clone())
+    /// The router of the wallet's private interface, for requests made in
+    /// this process.
+    pub fn router(&self) -> axum::Router {
+        crate::wallet::router(self.clone())
     }
 
-    /// The bearer token [`Provider::router`] expects.
+    /// What the API asks the provider, at most 64 requests at a time.
     #[must_use]
-    pub fn token(&self) -> &str {
-        &self.0.token
+    pub fn requests(&self) -> crate::Requests {
+        crate::Requests::new(self.clone(), self.0.permits.clone())
     }
 }
 
@@ -1636,11 +1623,7 @@ impl ProviderApi for Provider {
         })
     }
 
-    async fn execute(
-        &self,
-        call: SignedContractCallV1,
-        _now: UnixSeconds,
-    ) -> transport::Result<OperationReceipt> {
+    async fn execute(&self, call: SignedContractCallV1) -> transport::Result<OperationReceipt> {
         // The time of a call is its block's, not the wall clock's. The work
         // runs to its end even if whoever asked stops waiting: a call that
         // was sent must get its receipt.

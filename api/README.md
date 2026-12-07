@@ -142,8 +142,8 @@ cargo clippy -p api --all-targets --all-features --locked -- -D warnings
 
 The tests require a disposable PostgreSQL instance via
 `TEST_ADAPTER_DATABASE_URL`; see `src/tests.rs`. Most run the API against a
-fake of the chain: pass accounts by username, and the wallet and provider
-routes the fork answers. Passkeys need the fork. The `on_a_fork` tests need a snapshot of Kreivo
+fake of the chain: pass accounts by username, and routes that answer what the
+fork's `Requests` and wallet answer. Passkeys need the fork. The `on_a_fork` tests need a snapshot of Kreivo
 in `KREIVO_FORK_SNAPSHOT` and are ignored without one. The integrated
 `tools/e2e.py --kreivo-snapshot` starts its own temporary PostgreSQL
 instance and the API on a fork.

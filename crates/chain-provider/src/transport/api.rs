@@ -5,11 +5,11 @@ use protocol::provider_core::CoreSnapshot;
 use protocol::provider_core::SkillRequestCore;
 use protocol::{
     AccountId32, AccountNonce, DepositView, EntityId, OperationId, OperationReceipt,
-    ProviderEvents, ProviderInfo, SignedContractCallV1, UnixSeconds, WithdrawalView,
+    ProviderEvents, ProviderInfo, SignedContractCallV1, WithdrawalView,
 };
 use std::future::Future;
 
-/// The private HTTP contract; implementations must preserve the signed shell.
+/// The provider's reads and its write; implementations must preserve the signed shell.
 pub trait ProviderApi: Clone + Send + Sync + 'static {
     /// Generation and root identity used for signing.
     fn info(&self) -> impl Future<Output = Result<ProviderInfo>> + Send;
@@ -36,11 +36,11 @@ pub trait ProviderApi: Clone + Send + Sync + 'static {
         after: u64,
         limit: usize,
     ) -> impl Future<Output = Result<ProviderEvents>> + Send;
-    /// Execute a signed call through the provider's atomic command boundary.
+    /// Execute a signed call through the provider's atomic command boundary,
+    /// at the time of its block.
     fn execute(
         &self,
         call: SignedContractCallV1,
-        now: UnixSeconds,
     ) -> impl Future<Output = Result<OperationReceipt>> + Send;
     /// Requests visible to their worker or the configured system account.
     fn skill_requests(

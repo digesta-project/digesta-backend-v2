@@ -12,12 +12,14 @@ pub mod passkeys;
 mod project_storage;
 mod provider;
 mod reads;
+mod requests;
 mod routing;
 pub mod transport;
 mod wallet;
 
 pub use kreivo::{Enrollment, Key, PasskeyAssertion, PasskeyRegistration, passkey_device};
 pub use provider::{Config, PasskeyLogin, Provider};
+pub use requests::Requests;
 
 use serde::{Deserialize, Serialize};
 use transport::execution::Shell;

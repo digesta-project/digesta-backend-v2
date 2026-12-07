@@ -9,7 +9,7 @@ usage() {
 case "${1:-app}" in
   app)
     for tool in cargo python3 initdb pg_ctl psql; do
-      command -v "$tool" >/dev/null || { echo "Required command missing: $tool (see ci/README.md)" >&2; exit 1; }
+      command -v "$tool" >/dev/null || { echo "Required command missing: $tool (see CONTRIBUTING.md)" >&2; exit 1; }
     done
     cargo fmt --all -- --check
     cargo check --workspace --all-targets --all-features --locked
@@ -20,9 +20,9 @@ case "${1:-app}" in
     ;;
   fork)
     # The API on a fork of Kreivo, from the snapshot KREIVO_FORK_SNAPSHOT names.
-    [[ -f "${KREIVO_FORK_SNAPSHOT:-}" ]] || { echo "KREIVO_FORK_SNAPSHOT must name a Kreivo snapshot (see ci/README.md)" >&2; exit 1; }
+    [[ -f "${KREIVO_FORK_SNAPSHOT:-}" ]] || { echo "KREIVO_FORK_SNAPSHOT must name a Kreivo snapshot (see CONTRIBUTING.md)" >&2; exit 1; }
     for tool in cargo python3 initdb pg_ctl psql; do
-      command -v "$tool" >/dev/null || { echo "Required command missing: $tool (see ci/README.md)" >&2; exit 1; }
+      command -v "$tool" >/dev/null || { echo "Required command missing: $tool (see CONTRIBUTING.md)" >&2; exit 1; }
     done
     # Every start of a fork brings its clock to today. Do it once, on a copy.
     caught_up="$(mktemp -d)"

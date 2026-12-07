@@ -19,7 +19,7 @@ bloque = { version = "0.1.0", path = "crates/bloque-rs" }
 protocol = { version = "0.1.0", path = "crates/protocol" }
 kreivo = { version = "0.1.0", path = "crates/kreivo" }
 chain-provider = { version = "0.1.0", path = "crates/chain-provider" }
-# GPL-3.0-or-later, see docs/security/supply-chain.md. The revision is on virto-sdk's main.
+# GPL-3.0-or-later, see docs/security.md. The revision is on virto-sdk's main.
 sube = { version = "1.0.0", git = "https://github.com/virto-network/virto-sdk", rev = "761e80ae89d51acb73eaaf7f568acc100e6b69fe", default-features = false, features = ["std"] }
 pass = { version = "0.1.0", git = "https://github.com/virto-network/virto-sdk", rev = "761e80ae89d51acb73eaaf7f568acc100e6b69fe", default-features = false, features = ["std"] }
 libwallet = { version = "0.4.0", git = "https://github.com/virto-network/virto-sdk", rev = "761e80ae89d51acb73eaaf7f568acc100e6b69fe", default-features = false, features = ["sr25519", "rand"] }

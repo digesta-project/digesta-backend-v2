@@ -12,9 +12,9 @@ field-level source of truth and is also served at `GET /api/openapi.json`.
 
 1. A client, potential coordinators and workers register. Workers publish their
    qualifications and weekly capacity. An administrator promotes eligible
-   coordinators. In a normal mock deployment the client requests a Bramp deposit
+   coordinators. On the fork the client requests a Bramp deposit
    and an operator confirms it; the fixture-only admin funding route is disabled.
-2. The client requests a project. The provider assigns a coordinator in
+2. The client requests a project. The contracts assign a coordinator in
    Coordinator mode. The coordinator prepares a proposal immediately, with no
    separately priced planning quote or planning escrow.
 3. The proposal defines milestones, each with required skills, committed minutes
@@ -52,7 +52,7 @@ approved redesign, not full wire or behavioral parity with the legacy API.
 If the client rejects a delivery, the milestone becomes `ChangesRequested`;
 rejection alone does not create a dispute. A written rejection is stored with
 `POST /api/completion-submissions/{submissionId}/comments` (kind Rejection), then
-bound to the provider decision with `POST .../rejection` and its commentId.
+bound to the contracts' decision with `POST .../rejection` and its commentId.
 Client and coordinator can save/read private comments for that delivery version;
 old versions remain readable, but new comments require the current version. The client or assigned coordinator
 may then open a public dispute against the *current* rejected submission.
@@ -64,14 +64,14 @@ alternative path is tested separately from the successful settlement path.
 
 ## Technical flow
 
-The API's origin in the local Compose setup is `http://localhost:8088`. The adapter uses PostgreSQL
+The API's origin in the local Compose setup is `http://localhost:8088`. The API uses PostgreSQL
 for credentials, sessions, descriptive profiles, transport operations and
 notifications and task content; the contracts on the fork own contractual
 state, task IDs and assignees.
 JSON names are camelCase,
 enum values PascalCase, money exact decimal strings, and times Unix seconds.
 Calendar windows use `{"isoYear":2026,"week":40}`; choose a future valid ISO
-week rather than copying that example. IDs are returned by the provider; do not
+week rather than copying that example. IDs are returned by the contracts; do not
 invent milestone, storage, submission or dispute IDs.
 
 ### Session and operation rules
@@ -86,7 +86,7 @@ invent milestone, storage, submission or dispute IDs.
   never reuse it for a different body.
 - After successful project creation, save its descriptive brief using
   `PUT /api/projects/{projectId}/brief` with `{expectedRevision:0, brief}`.
-  This adapter-owned write returns 201/200 directly and needs cookie/CSRF,
+  This API-owned write returns 201/200 directly and needs cookie/CSRF,
   not an operation poll. Recover it through GET (200 null before the first save).
   If saving fails, retain the project ID and retry only the brief write; never
   create the project again. Updates use the brief revision, independent of
@@ -97,7 +97,7 @@ invent milestone, storage, submission or dispute IDs.
   `GET /api/operations/{operationId}` until `status` is `Finalized`.
   Require exactly one `receipt` or `taskResult` and check its `outcome.type`
   is `"Success"`; 202 or Finalized alone does not mean business success.
-  API-only task edits return `taskResult`; core operations return a receipt.
+  API-only task edits return `taskResult`; contract operations return a receipt.
   A created entity's ID is
   `receipt.createdEntityId`. A failed receipt exposes a domain error code.
   `OutcomeUnknown` means the same call is still being sent; it ends
@@ -171,7 +171,7 @@ use the three Bramp rows instead.
 | Actor | Request | Body / result to use next |
 |---|---|---|
 | Each person | `POST /api/auth/register` | `{"username":"alice","password":"<12+ bytes>","displayName":"Alice"}`; retain the cookie and `accountId`. |
-| Client or worker | `PUT /api/profiles/me` | `{"section":"client","profile":{"name":"Alice","company":null,"department":null,"website":null,"description":null,"location":null,"languages":[]}}` or `section: "worker"` with its worker-profile fields. `GET /api/profiles/me` returns the owner's full profile; `GET /api/profiles/{principalId}` returns only public fields. This adapter-owned edit is not a signed provider operation. |
+| Client or worker | `PUT /api/profiles/me` | `{"section":"client","profile":{"name":"Alice","company":null,"department":null,"website":null,"description":null,"location":null,"languages":[]}}` or `section: "worker"` with its worker-profile fields. `GET /api/profiles/me` returns the owner's full profile; `GET /api/profiles/{principalId}` returns only public fields. This API-owned edit is not a contract operation. |
 | Worker and coordinator candidate | `POST /api/workers` | `{"displayName":"Alice","qualifications":{"roleIds":[3],"skillIds":[1,5,13]},"calendar":{"defaultWeeklyMinutes":600,"overrides":[]}}`. The seeded catalog is at `GET /api/catalog`. |
 | Administrator | `POST /api/admin/coordinators` | `{"account":"<coordinator accountId>"}`. |
 | Promoted coordinator | `PUT /api/workers/me/mode` | `{"mode":"Coordinator"}`. |
@@ -191,7 +191,7 @@ use the three Bramp rows instead.
 | Client | `POST /api/projects/{projectId}/milestones/{milestoneId}/accept-completion` | `{"submissionId":"<current submissionId>"}`. This settles that milestone only, without recording votes. Evaluations belong to the separate project-completion flow. |
 
 `GET /api/task-storages/{storageId}` and
-`GET /api/task-storages/{storageId}/tasks/{taskId}` combine core task IDs and
+`GET /api/task-storages/{storageId}/tasks/{taskId}` combine contract task IDs and
 assignees with API-owned text and progress. The older project-nested task write paths remain aliases during frontend
 transition; neither path creates a second storage.
 
@@ -257,7 +257,7 @@ python3 scripts/poc-e2e.py --binaries target/release --kreivo-snapshot /path/to/
 ```
 
 The script requires PostgreSQL's `initdb`, `pg_ctl` and `psql` commands and a
-snapshot of Kreivo (see [verification](../ci/README.md#on-a-fork-of-kreivo)). It
+snapshot of Kreivo (see [Contributing](../CONTRIBUTING.md#on-a-fork-of-kreivo)). It
 starts a disposable PostgreSQL instance and the API on a fork, then runs the
 single-milestone happy path, the four-milestone 5/3/4/2 path, the dispute
 branch and auxiliary profile/Bramp/catalog checks, the Bramp ones after a
@@ -268,15 +268,15 @@ live-chain test.
 
 ### Project creation date
 
-Project reads expose `createdAt` in UTC Unix seconds. The provider records it when
+Project reads expose `createdAt` in UTC Unix seconds. The contracts record it when
 creation commits; later planning, proposal and milestone changes leave it intact.
 Existing snapshots recover it from durable `ProjectCreated` events. A missing
 historical event yields `null`, never a fabricated date. Clients may sort dated
 projects newest first and leave undated records last.
 
-## Explicit pending decisions — 2026-10-10
+## Design choices
 
-- Per-milestone “Specific date” has no independent date/calendar in legacy. Keep the
+- Per-milestone “Specific date” has no date or calendar of its own. Keep the
   global proposal calendar; the contracts store it independently of operative milestone
   ISO-week windows. A future per-milestone date needs its own model, persistence and
   agreed scheduling effect. It must not silently inherit the global date.
@@ -285,9 +285,9 @@ projects newest first and leave undated records last.
   future votes. Treating the team's average as one vote is deferred, including its
   missing-vote and rounding rules. Client-to-worker voting is forbidden.
 
-Documentation and Other Links in the adapter submission presentation are optional free text, limited to 2048 UTF-8 bytes per field, with no protocol restriction. They do not need to be provider evidence URLs. The API does not fetch or execute these references.
+Documentation and Other Links in the API's submission presentation are optional free text, limited to 2048 UTF-8 bytes per field, with no protocol restriction. They do not need to be provider evidence URLs. The API does not fetch or execute these references.
 
-## Written dispute arguments and conversation (F1–F3)
+## Written dispute arguments and conversation
 
 POST /api/disputes accepts projectId, milestoneId, rejectedSubmissionId and
 written reason, with a stable Idempotency-Key. Poll the operation before opening
@@ -300,10 +300,10 @@ GET messages returns canWrite for the authenticated session. Each POST has an
 entryId; identical retries return the immutable row, changed content conflicts.
 Neither channel supports edit/delete. Formal arguments are public; conversation
 and emails are not. Ordinary text and references such as IPFS/SFTP are accepted.
-The provider freeze and the per-milestone happy-path payments remain unchanged.
+The contracts' freeze and the per-milestone happy-path payments remain unchanged.
 Formal resolution authority and dispute settlement are pending approval.
 
-## Coordinator compensation — 2026-10-14
+## Coordinator compensation
 
 `GET /api/catalog` exposes `compensationPolicy.coordinatorPercent`, initially 10.
 An administrator may submit `PUT /api/admin/compensation-policy` with

@@ -1,29 +1,19 @@
 /target/
 __pycache__/
 *.py[cod]
-/dist/
 .env
 .env.*
-!.env.example
-.project-template.env
 *.pem
 *.key
 *.p12
 *.pfx
-coverage/
-.nyc_output/
 .DS_Store
 .idea/
 .vscode/
 *.swp
 *.swo
+# Local git worktrees.
 worktrees/
-.qwen/QWEN.local.md
 .claude/settings.local.json
-
-# Independent frontend checkout.
-/digesta-web/
-# Keep the existing checkout ignored until it is moved separately.
-/abako-web/
 # Snapshots of Kreivo, about 25 MB each.
 *.snap

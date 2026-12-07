@@ -78,7 +78,7 @@ cargo clippy -p kreivo --all-targets --all-features -- -D warnings
 
 The fork tests need a full-state snapshot of Kreivo, about 25 MB, so they are
 ignored by default. Use the one continuous integration pins (see
-`ci/README.md`) or make one with sube's `fork_snapshot` example, then:
+`CONTRIBUTING.md`) or make one with sube's `fork_snapshot` example, then:
 
 ```sh
 KREIVO_FORK_SNAPSHOT=/path/to/kreivo.snap \

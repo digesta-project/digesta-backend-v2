@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The API binary no longer links reqwest; it parses URLs with `url`, and reqwest
+  is a test dependency.
 - A `justfile` holds the project's commands: `just check`, `just fork`,
   `just e2e`, `just dependencies`, `just containers`, `just setup`, `just up`
   and `just down`. It replaces `tools/verify.sh`, `tools/install-dev-tools.sh`

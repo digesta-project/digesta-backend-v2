@@ -113,7 +113,7 @@ impl ProjectBrief {
             }
         }
         if let Some(link) = &self.link {
-            let url = reqwest::Url::parse(link).map_err(|_| Error::Invalid)?;
+            let url = url::Url::parse(link).map_err(|_| Error::Invalid)?;
             if link.split_once("://").is_none()
                 || link.len() > 2048
                 || link.chars().any(|c| c.is_whitespace() || c.is_control())

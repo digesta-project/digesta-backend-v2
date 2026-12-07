@@ -69,7 +69,7 @@ fn relying_party() -> RelyingParty {
 pub(crate) fn check_relying_party() -> Result<(), Error> {
     let party = relying_party();
     let origin = party.origins.first().ok_or(Error::Config)?;
-    let parsed = reqwest::Url::parse(origin).map_err(|_| Error::Config)?;
+    let parsed = url::Url::parse(origin).map_err(|_| Error::Config)?;
     if !matches!(parsed.scheme(), "http" | "https")
         || (parsed.scheme() == "http" && parsed.host_str() != Some("localhost"))
         || parsed.origin().ascii_serialization() != *origin

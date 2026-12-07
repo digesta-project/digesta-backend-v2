@@ -5,8 +5,7 @@
 use crate::{Account, Error, MAX_SHELL, State};
 use parity_scale_codec::{Decode, DecodeAll, Encode};
 use protocol::provider_core::{
-    CatalogEntryCore, ReasonCore, ReasonReferenceV1, SkillMetadataCore, SkillRequestCore,
-    WorkerCore,
+    CatalogEntryCore, ReasonReferenceV1, SkillMetadataCore, SkillRequestCore, WorkerCore,
 };
 use protocol::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,7 +20,6 @@ pub(crate) struct Facts {
     pub workers: BTreeMap<AccountId32, WorkerCore>,
     pub projects: BTreeMap<EntityId, protocol::provider_core::ProjectCore>,
     pub balances: BTreeMap<AccountId32, Money>,
-    pub reasons: Vec<ReasonCore>,
     pub disputes: BTreeMap<EntityId, Dispute>,
     pub next_task_id: u32,
 }
@@ -484,16 +482,5 @@ pub(crate) fn read(reader: &mut kreivo::Reader<'_>, state: &State) -> Result<Fac
         balances,
         disputes,
         next_task_id: dao.next_task_id,
-        reasons: reasons
-            .into_iter()
-            .map(|r| ReasonCore {
-                project_id: r.0,
-                milestone_id: r.1,
-                origin: r.2,
-                content: r.3,
-                occurred_at: r.4,
-                kind: r.5,
-            })
-            .collect(),
     })
 }

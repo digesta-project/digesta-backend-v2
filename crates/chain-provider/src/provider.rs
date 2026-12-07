@@ -1651,15 +1651,6 @@ impl ProviderApi for Provider {
             .map_err(transport)
     }
 
-    async fn lifecycle_reasons(
-        &self,
-        after: u64,
-        limit: usize,
-    ) -> transport::Result<protocol::provider_core::ReasonPageV1> {
-        self.read(move |reader, state| reads::lifecycle_reasons(reader, state, after, limit))
-            .await
-    }
-
     async fn skill_requests(
         &self,
         origin: Account,

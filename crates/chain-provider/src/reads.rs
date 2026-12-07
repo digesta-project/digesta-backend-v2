@@ -103,31 +103,6 @@ pub(crate) fn task_state(reader: &mut kreivo::Reader<'_>, state: &State) -> Resu
         storages,
     })
 }
-pub(crate) fn lifecycle_reasons(
-    reader: &mut kreivo::Reader<'_>,
-    state: &State,
-    after: u64,
-    limit: usize,
-) -> Result<ReasonPageV1> {
-    if !(1..=256).contains(&limit) {
-        return Err(refused(ApiError::domain("invalid_reason_limit")));
-    }
-    let facts = facts::read(reader, state)?;
-    let start =
-        usize::try_from(after).map_err(|_| refused(ApiError::bad("invalid_reason_cursor")))?;
-    if start > facts.reasons.len() {
-        return Err(refused(ApiError::domain("invalid_reason_cursor")));
-    }
-    let total = facts.reasons.len() as u64;
-    let reasons: Vec<_> = facts.reasons.into_iter().skip(start).take(limit).collect();
-    Ok(ReasonPageV1 {
-        generation: info(state).provider_instance_id,
-        start: after,
-        next: after + reasons.len() as u64,
-        total,
-        reasons,
-    })
-}
 pub(crate) fn skill_requests(
     reader: &mut kreivo::Reader<'_>,
     state: &State,

@@ -66,17 +66,6 @@ pub struct ExecutionInputs {
     /// One accepted execution seed, retained for reproducible outcomes.
     pub seed: [u8; 32],
 }
-impl ExecutionInputs {
-    fn capture(now: UnixSeconds) -> Result<Self> {
-        let mut seed = [0; 32];
-        getrandom::fill(&mut seed).map_err(|_| Error::unavailable())?;
-        Ok(Self {
-            version: 1,
-            now,
-            seed,
-        })
-    }
-}
 /// Durable history keeps the original signable bytes for exact replay matching.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct RecordedCall {
@@ -257,26 +246,6 @@ impl Shell {
         require(call.expires_at > now, "expired_call")?;
         require(call.nonce == self.nonce(call.origin), "nonce_conflict")?;
         Ok(None)
-    }
-    /// Admit fresh execution using one newly captured time and seed.
-    pub fn prepare(&self, verified: VerifiedCall, now: UnixSeconds) -> Result<Admission> {
-        if let Some(receipt) = self.check(&verified, now)? {
-            return Ok(Admission::Replay(receipt));
-        }
-        self.pending(verified, ExecutionInputs::capture(now)?)
-    }
-    /// Reuse captured inputs for differential execution; still validates the
-    /// complete envelope before engine access. Never accepts entropy from HTTP.
-    pub fn prepare_with_inputs(
-        &self,
-        verified: VerifiedCall,
-        inputs: ExecutionInputs,
-    ) -> Result<Admission> {
-        if let Some(receipt) = self.check(&verified, inputs.now)? {
-            return Ok(Admission::Replay(receipt));
-        }
-        require(inputs.version == 1, "invalid_execution_inputs")?;
-        self.pending(verified, inputs)
     }
     /// Admit a fresh execution whose inputs carry the time of its block,
     /// checking the envelope's expiry against `now`, the wall clock: a fork's
@@ -476,18 +445,52 @@ mod tests {
         let bytes = call.signable_bytes()?;
         Ok(VerifiedCall { call, bytes })
     }
+    fn inputs(version: u8, now: UnixSeconds) -> ExecutionInputs {
+        ExecutionInputs {
+            version,
+            now,
+            seed: [7; 32],
+        }
+    }
     fn prepared(shell: &Shell, call: VerifiedCall) -> Result<PreparedExecution> {
-        match shell.prepare_with_inputs(
-            call,
-            ExecutionInputs {
-                version: 1,
-                now: UnixSeconds::new(100),
-                seed: [7; 32],
-            },
-        )? {
+        let now = UnixSeconds::new(100);
+        match shell.prepare_at(call, inputs(1, now), now)? {
             Admission::Execute(pending) => Ok(*pending),
             Admission::Replay(_) => Err(Error::invalid("unexpected_test_replay")),
         }
+    }
+    #[test]
+    fn a_fresh_call_checks_its_expiry_against_the_wall_clock_and_its_inputs_version() -> Result<()>
+    {
+        let shell = Shell::new(AccountId32::from_bytes([1; 32]))?;
+        let verified = call(&shell, 1)?;
+        // The call expires at 200. A fork's block may run ahead of the wall clock.
+        assert!(matches!(
+            shell.prepare_at(
+                verified.clone(),
+                inputs(1, UnixSeconds::new(500)),
+                UnixSeconds::new(100)
+            )?,
+            Admission::Execute(_)
+        ));
+        let code = |result: Result<Admission>| result.err().map(|e| e.code());
+        assert_eq!(
+            code(shell.prepare_at(
+                verified.clone(),
+                inputs(1, UnixSeconds::new(100)),
+                UnixSeconds::new(300)
+            )),
+            Some("expired_call")
+        );
+        assert_eq!(
+            code(shell.prepare_at(
+                verified,
+                inputs(2, UnixSeconds::new(100)),
+                UnixSeconds::new(100)
+            )),
+            Some("invalid_execution_inputs")
+        );
+        Ok(())
     }
     #[test]
     fn stale_completion_cannot_append_events_or_replace_another_receipt() -> Result<()> {
@@ -522,7 +525,7 @@ mod tests {
         let pending = prepared(&shell, verified.clone())?;
         let receipt = shell.complete(pending, Err("worker_not_found"))?;
         assert!(
-            matches!(shell.prepare_with_inputs(verified,ExecutionInputs { version:99,now:UnixSeconds::new(999),seed:[9;32] })?,Admission::Replay(same) if same==receipt)
+            matches!(shell.prepare_at(verified, inputs(99, UnixSeconds::new(999)), UnixSeconds::new(999))?,Admission::Replay(same) if same==receipt)
         );
         assert!(shell.events.is_empty());
         assert_eq!(shell.nonce(root), 1);
@@ -595,7 +598,7 @@ mod tests {
         shell.validate(root)?;
         let reopened = shell.clone();
         assert!(matches!(
-            reopened.prepare(verified.clone(), UnixSeconds::new(999))?,
+            reopened.prepare_at(verified.clone(), inputs(1, UnixSeconds::new(999)), UnixSeconds::new(999))?,
             Admission::Replay(same) if same == receipt
         ));
         let mut conflicting = verified.clone();
@@ -605,7 +608,11 @@ mod tests {
         conflicting.bytes = conflicting.call.signable_bytes()?;
         assert_eq!(
             reopened
-                .prepare(conflicting, UnixSeconds::new(999))
+                .prepare_at(
+                    conflicting,
+                    inputs(1, UnixSeconds::new(999)),
+                    UnixSeconds::new(999)
+                )
                 .err()
                 .map(|e| e.code()),
             Some("idempotency_conflict")

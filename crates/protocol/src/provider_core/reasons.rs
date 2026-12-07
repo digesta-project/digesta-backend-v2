@@ -143,19 +143,3 @@ impl ReasonMetadataRecordV1 {
         bytes
     }
 }
-
-/// Bounded private owner read. Written reason preimages never enter this response.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ReasonPageV1 {
-    /// Exact current deployment generation.
-    pub generation: ProviderInstanceId,
-    /// Original zero-based first record position.
-    pub start: u64,
-    /// Exclusive next record position.
-    pub next: u64,
-    /// Current total; owner exchange requires a paused stable cohort.
-    pub total: u64,
-    /// At most256 compact records.
-    pub reasons: Vec<ReasonCore>,
-}

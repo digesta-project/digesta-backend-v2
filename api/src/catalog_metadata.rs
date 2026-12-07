@@ -152,10 +152,7 @@ pub(crate) async fn requests(
     app: &App,
     account: AccountId32,
 ) -> Result<Vec<SkillRequestCore>, Error> {
-    app.get(&format!(
-        "/internal/catalog/skill-requests?account={account}"
-    ))
-    .await
+    Ok(app.chain.skill_requests(account).await?)
 }
 pub(crate) async fn request_view(
     app: &App,

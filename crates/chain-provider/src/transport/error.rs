@@ -53,6 +53,13 @@ impl Error {
         self.status == StatusCode::SERVICE_UNAVAILABLE
     }
 
+    /// The HTTP status that classifies this failure: 404 not found, 4xx a
+    /// refusal, 503 unavailable.
+    #[must_use]
+    pub const fn status(&self) -> StatusCode {
+        self.status
+    }
+
     /// Stable machine-readable reason, without request content or secrets.
     #[must_use]
     pub const fn code(&self) -> &'static str {

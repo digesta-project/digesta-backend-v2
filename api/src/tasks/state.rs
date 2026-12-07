@@ -3,7 +3,7 @@
 use crate::state::{App, Error};
 
 pub(crate) async fn initialize_empty(app: &App) -> Result<(), Error> {
-    let state: protocol::provider_core::TaskState = app.get("/internal/task-state").await?;
+    let state: protocol::provider_core::TaskState = app.chain.task_state().await?;
     let state = tokio::task::spawn_blocking(move || {
         state.validate().map_err(|_| Error::Dependency)?;
         Ok::<_, Error>(state)

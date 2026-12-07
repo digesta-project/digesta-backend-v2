@@ -27,26 +27,16 @@ authorization or matching. External-profile hints do not add new profile fields.
 
 ## Internal interfaces
 
-The adapter's wallet and provider interfaces, which
-[chain-provider](../chain-provider/README.md) serves from the fork of Kreivo in
-the adapter's process. They are never public, and the gateway denies
-`/internal` paths.
+The wallet's interface, which [chain-provider](../chain-provider/README.md)
+answers in the API's process. It is never public, and the gateway denies
+`/internal` paths. The API reads the contracts and sends its calls through
+`chain_provider::Requests`, not through routes.
 
 | Interface | Endpoint | Request | Response |
 |---|---|---|---|
 | Wallet | GET /internal/system-wallet | — | WalletView, principalId=null |
 | Wallet | POST /internal/signing-jobs | CreateSigningJobRequest | 202 SigningJobView |
 | Wallet | GET /internal/signing-jobs/{operationId} | — | SigningJobView |
-| Provider | GET /internal/info | — | ProviderInfo |
-| Provider | GET /internal/accounts/{account}/nonce | — | AccountNonce |
-| Provider | POST /internal/contracts/call | SignedContractCallV1 | OperationReceipt |
-| Provider | GET /internal/receipts/{operationId} | — | OperationReceipt or 404 |
-| Provider | GET /internal/task-allocations/{operationId} | — | TaskAllocation: confirmed task ID and its receipt, or 404 |
-| Provider | GET /internal/events?after=0&limit=100 | — | ProviderEvents |
-| Provider | GET /internal/task-state | — | Private TaskState: current task identities, assignees and global allocator |
-| Provider | GET /internal/snapshot | — | CoreSnapshot: contract facts without API-owned content |
-| Provider | GET /internal/bramp/deposits/{depositId}?account={account} | — | Owner/system-only DepositView |
-| Provider | GET /internal/bramp/withdrawals/{withdrawalId}?account={account} | — | Owner/system-only WithdrawalView |
 
 The unsigned call fixes a 16-byte signing domain and payload version 2. New mock
 Bramp commands were appended to the command enum without changing existing SCALE

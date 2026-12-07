@@ -1,6 +1,53 @@
 //! The chain the contracts run on: a fork of Kreivo in this process.
+use axum::http::StatusCode;
 use chain_provider::{Enrollment, Error, Key, PasskeyAssertion, PasskeyLogin, PasskeyRegistration};
-use protocol::{AccountId32 as Account, UnixSeconds, WalletId};
+use protocol::provider_core::{
+    CoreDisputeView, CoreSnapshot, SkillRequestCore, TaskAllocation, TaskState,
+};
+use protocol::{
+    AccountId32 as Account, AccountNonce, DepositView, EntityId, OperationId, OperationReceipt,
+    ProviderEvents, ProviderInfo, SignedContractCallV1, UnixSeconds, WalletId, WithdrawalView,
+};
+
+/// What the chain answered instead of a value: the status of its private
+/// interface and the code of the refusal, if it names one.
+#[derive(Debug)]
+pub(crate) struct Refused {
+    pub(crate) status: StatusCode,
+    pub(crate) code: Option<String>,
+}
+
+#[cfg(test)]
+impl Refused {
+    /// An answer that could not be read.
+    pub(crate) fn unreadable() -> Self {
+        Self {
+            status: StatusCode::BAD_GATEWAY,
+            code: None,
+        }
+    }
+}
+
+impl From<chain_provider::transport::Error> for Refused {
+    fn from(error: chain_provider::transport::Error) -> Self {
+        Self {
+            status: error.status(),
+            code: Some(error.code().into()),
+        }
+    }
+}
+
+/// Not found stays not found; any other refusal is the chain's failure.
+impl From<Refused> for crate::state::Error {
+    fn from(refused: Refused) -> Self {
+        if refused.status == StatusCode::NOT_FOUND {
+            return Self::NotFound;
+        }
+        tracing::warn!(status = %refused.status, code = refused.code.as_deref().unwrap_or("unknown"),
+            "the chain answered with a failure");
+        Self::Dependency
+    }
+}
 
 /// The chain, as the API uses it. Tests put a fake in its place.
 #[derive(Clone)]
@@ -199,12 +246,253 @@ impl Chain {
         }
     }
 
-    /// The wallet and provider routes the chain answers, and their token.
-    pub(crate) fn router(&self) -> Result<(axum::Router, &str), Error> {
+    /// The provider's generation and root account.
+    pub(crate) async fn info(&self) -> Result<ProviderInfo, Refused> {
         match self {
-            Self::Kreivo(chain) => Ok((chain.router()?, chain.token())),
+            Self::Kreivo(chain) => Ok(chain.requests().info().await?),
             #[cfg(test)]
-            Self::Fake(fake) => Ok((fake.router()?, "")),
+            Self::Fake(_) => self.fake("/internal/info").await,
         }
+    }
+
+    /// The next nonce of `account`.
+    pub(crate) async fn nonce(&self, account: Account) -> Result<AccountNonce, Refused> {
+        match self {
+            Self::Kreivo(chain) => Ok(chain.requests().nonce(account).await?),
+            #[cfg(test)]
+            Self::Fake(_) => {
+                self.fake(&format!("/internal/accounts/{account}/nonce"))
+                    .await
+            }
+        }
+    }
+
+    /// The contracts' state.
+    pub(crate) async fn snapshot(&self) -> Result<CoreSnapshot, Refused> {
+        match self {
+            Self::Kreivo(chain) => Ok(chain.requests().snapshot().await?),
+            #[cfg(test)]
+            Self::Fake(_) => self.fake("/internal/snapshot").await,
+        }
+    }
+
+    /// The task graph.
+    pub(crate) async fn task_state(&self) -> Result<TaskState, Refused> {
+        match self {
+            Self::Kreivo(chain) => Ok(chain.requests().task_state().await?),
+            #[cfg(test)]
+            Self::Fake(_) => self.fake("/internal/task-state").await,
+        }
+    }
+
+    /// The receipt of an operation the chain ran, if it ran it.
+    pub(crate) async fn receipt(
+        &self,
+        operation: OperationId,
+    ) -> Result<Option<OperationReceipt>, Refused> {
+        match self {
+            Self::Kreivo(chain) => Ok(chain.requests().receipt(operation).await?),
+            #[cfg(test)]
+            Self::Fake(_) => found(self.fake(&format!("/internal/receipts/{operation}")).await),
+        }
+    }
+
+    /// The task an operation created, if it created one.
+    pub(crate) async fn task_allocation(
+        &self,
+        operation: OperationId,
+    ) -> Result<Option<TaskAllocation>, Refused> {
+        match self {
+            Self::Kreivo(chain) => Ok(chain.requests().task_allocation(operation).await?),
+            #[cfg(test)]
+            Self::Fake(_) => found(
+                self.fake(&format!("/internal/task-allocations/{operation}"))
+                    .await,
+            ),
+        }
+    }
+
+    /// Up to 100 events after the cursor `after`.
+    pub(crate) async fn events(&self, after: u64) -> Result<ProviderEvents, Refused> {
+        match self {
+            Self::Kreivo(chain) => Ok(chain.requests().events(after, 100).await?),
+            #[cfg(test)]
+            Self::Fake(_) => {
+                self.fake(&format!("/internal/events?after={after}&limit=100"))
+                    .await
+            }
+        }
+    }
+
+    /// The skill requests `account` may see.
+    pub(crate) async fn skill_requests(
+        &self,
+        account: Account,
+    ) -> Result<Vec<SkillRequestCore>, Refused> {
+        match self {
+            Self::Kreivo(chain) => Ok(chain.requests().skill_requests(account).await?),
+            #[cfg(test)]
+            Self::Fake(_) => {
+                self.fake(&format!(
+                    "/internal/catalog/skill-requests?account={account}"
+                ))
+                .await
+            }
+        }
+    }
+
+    /// A dispute.
+    pub(crate) async fn dispute(&self, id: EntityId) -> Result<CoreDisputeView, Refused> {
+        match self {
+            Self::Kreivo(chain) => Ok(chain.requests().dispute(id).await?),
+            #[cfg(test)]
+            Self::Fake(_) => self.fake(&format!("/internal/disputes/{id}")).await,
+        }
+    }
+
+    /// A deposit `account` may read.
+    pub(crate) async fn deposit(
+        &self,
+        account: Account,
+        id: EntityId,
+    ) -> Result<DepositView, Refused> {
+        match self {
+            Self::Kreivo(chain) => Ok(chain.requests().deposit(account, id).await?),
+            #[cfg(test)]
+            Self::Fake(_) => {
+                self.fake(&format!("/internal/bramp/deposits/{id}?account={account}"))
+                    .await
+            }
+        }
+    }
+
+    /// A withdrawal `account` may read.
+    pub(crate) async fn withdrawal(
+        &self,
+        account: Account,
+        id: EntityId,
+    ) -> Result<WithdrawalView, Refused> {
+        match self {
+            Self::Kreivo(chain) => Ok(chain.requests().withdrawal(account, id).await?),
+            #[cfg(test)]
+            Self::Fake(_) => {
+                self.fake(&format!(
+                    "/internal/bramp/withdrawals/{id}?account={account}"
+                ))
+                .await
+            }
+        }
+    }
+
+    /// Run a signed call and return its receipt.
+    pub(crate) async fn call(
+        &self,
+        call: &SignedContractCallV1,
+    ) -> Result<OperationReceipt, Refused> {
+        match self {
+            Self::Kreivo(chain) => Ok(chain.requests().call(call.clone()).await?),
+            #[cfg(test)]
+            Self::Fake(_) => {
+                let body = serde_json::to_vec(call).map_err(|_| Refused::unreadable())?;
+                self.send(
+                    axum::http::Method::POST,
+                    "/internal/contracts/call",
+                    Some(body),
+                )
+                .await
+                .map_err(|_| Refused::unreadable())?
+                .answer()
+            }
+        }
+    }
+
+    /// Ask the fake's routes.
+    #[cfg(test)]
+    async fn fake<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, Refused> {
+        self.send(axum::http::Method::GET, path, None)
+            .await
+            .map_err(|_| Refused::unreadable())?
+            .answer()
+    }
+
+    /// Ask the chain's routes, in this process.
+    pub(crate) async fn send(
+        &self,
+        method: axum::http::Method,
+        path: &str,
+        body: Option<Vec<u8>>,
+    ) -> Result<crate::state::InternalResponse, crate::state::Error> {
+        use crate::state::Error;
+        use tower::ServiceExt;
+        let router = self.router().map_err(|_| Error::Dependency)?;
+        let request = axum::http::Request::builder()
+            .method(method)
+            .uri(path)
+            .header(axum::http::header::CONTENT_TYPE, "application/json")
+            .body(axum::body::Body::from(body.unwrap_or_default()))
+            .map_err(|_| Error::Internal)?;
+        let response = router
+            .oneshot(request)
+            .await
+            .map_err(|_| Error::Dependency)?;
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), crate::state::RESPONSE_LIMIT)
+            .await
+            .map_err(|_| Error::Dependency)?
+            .to_vec();
+        Ok(crate::state::InternalResponse { status, body })
+    }
+
+    /// The wallet routes the chain answers; a fake's also answer the
+    /// provider's requests.
+    #[cfg_attr(
+        not(test),
+        expect(
+            clippy::unnecessary_wraps,
+            reason = "only a test's fake can be stopped"
+        )
+    )]
+    pub(crate) fn router(&self) -> Result<axum::Router, Error> {
+        match self {
+            Self::Kreivo(chain) => Ok(chain.router()),
+            #[cfg(test)]
+            Self::Fake(fake) => fake.router(),
+        }
+    }
+}
+
+/// A route's 404 is a value that does not exist.
+#[cfg(test)]
+fn found<T>(answer: Result<T, Refused>) -> Result<Option<T>, Refused> {
+    match answer {
+        Ok(value) => Ok(Some(value)),
+        Err(refused) if refused.status == StatusCode::NOT_FOUND => Ok(None),
+        Err(refused) => Err(refused),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::Error;
+
+    #[test]
+    fn a_refusal_keeps_the_providers_status_and_code_and_maps_like_its_route() {
+        let refused = Refused::from(chain_provider::transport::Error::bad("session_expired"));
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+        assert_eq!(refused.code.as_deref(), Some("session_expired"));
+        assert!(matches!(Error::from(refused), Error::Dependency));
+        let unavailable = Refused::from(chain_provider::transport::Error::unavailable());
+        assert_eq!(unavailable.status, StatusCode::SERVICE_UNAVAILABLE);
+        assert!(matches!(Error::from(unavailable), Error::Dependency));
+        let missing = Refused {
+            status: StatusCode::NOT_FOUND,
+            code: Some("dispute_not_found".into()),
+        };
+        assert!(matches!(Error::from(missing), Error::NotFound));
+        assert!(matches!(
+            Error::from(Refused::unreadable()),
+            Error::Dependency
+        ));
     }
 }

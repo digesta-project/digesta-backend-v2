@@ -240,7 +240,7 @@ pub(crate) async fn enqueue(
         || (session.view.is_admin && matches!(command, ProviderCommand::CancelWithdrawal { .. }))
     {
         let system: WalletView = app.get("/internal/system-wallet").await?;
-        let info: ProviderInfo = app.get("/internal/info").await?;
+        let info: ProviderInfo = app.chain.info().await?;
         if system.principal_id.is_some()
             || system.lifecycle != WalletLifecycle::Active
             || system.account_id != info.root_account
@@ -604,7 +604,7 @@ async fn advance(app: &App, job: &mut Job, time: i64) -> Result<(), Error> {
             job.terminal(ProviderOperationStatus::Expired, "expired");
             return Ok(());
         }
-        let info: ProviderInfo = app.get("/internal/info").await?;
+        let info: ProviderInfo = app.chain.info().await?;
         if job
             .instance
             .as_ref()
@@ -642,9 +642,7 @@ async fn advance(app: &App, job: &mut Job, time: i64) -> Result<(), Error> {
                 }
             }
         }
-        let nonce: AccountNonce = app
-            .get(&format!("/internal/accounts/{}/nonce", job.account))
-            .await?;
+        let nonce: AccountNonce = app.chain.nonce(job.account).await?;
         if nonce.account != job.account {
             return Err(Error::Dependency);
         }
@@ -729,7 +727,7 @@ async fn advance(app: &App, job: &mut Job, time: i64) -> Result<(), Error> {
         }
         return Ok(());
     }
-    let current: ProviderInfo = app.get("/internal/info").await?;
+    let current: ProviderInfo = app.chain.info().await?;
     if current.provider_instance_id != call.provider_instance_id {
         job.terminal(
             if job.submitted {
@@ -743,15 +741,8 @@ async fn advance(app: &App, job: &mut Job, time: i64) -> Result<(), Error> {
         return Ok(());
     }
     if job.submitted {
-        match app
-            .get::<OperationReceipt>(&format!("/internal/receipts/{}", job.id))
-            .await
-        {
-            Ok(receipt) => {
-                return finalize(job, &call, &receipt);
-            }
-            Err(Error::NotFound) => {}
-            Err(error) => return Err(error),
+        if let Some(receipt) = app.chain.receipt(job.id).await? {
+            return finalize(job, &call, &receipt);
         }
         // No receipt: the call did not run. A write the chain may hold
         // unsaved stops the chain until a restart resumes its last save, so
@@ -770,21 +761,15 @@ async fn advance(app: &App, job: &mut Job, time: i64) -> Result<(), Error> {
     job.submitted = true;
     job.status = ProviderOperationStatus::Submitted;
     save(app, job, false, None).await?;
-    let response = app
-        .send(
-            axum::http::Method::POST,
-            "/internal/contracts/call",
-            Some(serde_json::to_vec(&signed)?),
-        )
-        .await?;
-    let status = response.status;
-    if status.is_success() {
-        return finalize(job, &call, &response.decode()?);
-    }
+    let refused = match app.chain.call(&signed).await {
+        Ok(receipt) => return finalize(job, &call, &receipt),
+        Err(refused) => refused,
+    };
+    let status = refused.status;
     if status.is_client_error() && !matches!(status.as_u16(), 408 | 429) {
         // A refusal comes after the receipt check: this immutable call was
         // not run, now or before.
-        let refusal = response.error_code();
+        let refusal = refused.code;
         tracing::info!(operation = %job.id, code = refusal.as_deref().unwrap_or("unknown"),
             "the provider refused an operation");
         let code = match refusal.as_deref() {

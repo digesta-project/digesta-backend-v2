@@ -1272,6 +1272,45 @@ async fn an_unanswered_submission_ends_in_its_receipt_or_a_refusal() -> TestResu
 }
 
 #[tokio::test]
+async fn a_busy_or_timed_out_chain_is_asked_again_not_a_refusal() -> TestResult {
+    let fake = fake()?;
+    let internal = Server::start(internal(fake.clone())).await?;
+    let app = app(&internal).await?;
+    let (alice, _) = register(&app, "alice").await?;
+    for (status, code) in [
+        (StatusCode::TOO_MANY_REQUESTS, "provider_busy"),
+        (StatusCode::REQUEST_TIMEOUT, "timeout"),
+    ] {
+        {
+            let mut fake = fake.lock().await;
+            fake.rejection_status = Some(status);
+            fake.refusal_code = Some(code);
+        }
+        let sent = fake.lock().await.submissions;
+        let operation = operations::enqueue(&app, &alice, create(), None).await?;
+        let view = drive(&app, &alice, operation.operation_id).await?;
+        assert_eq!(
+            view.status,
+            ProviderOperationStatus::OutcomeUnknown,
+            "{status}"
+        );
+        assert!(
+            fake.lock().await.submissions > sent + 1,
+            "{status}: not sent again"
+        );
+        {
+            let mut fake = fake.lock().await;
+            fake.rejection_status = None;
+            fake.refusal_code = None;
+        }
+        let view = drive(&app, &alice, operation.operation_id).await?;
+        assert_eq!(view.status, ProviderOperationStatus::Finalized, "{status}");
+    }
+    internal.finish().await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_passkey_session_ends_with_its_passkey() -> TestResult {
     let internal = Server::start(internal(fake()?)).await?;
     let app = app(&internal).await?;

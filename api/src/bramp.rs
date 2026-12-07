@@ -38,10 +38,7 @@ pub(crate) async fn read_withdrawal(
     account: protocol::AccountId32,
     id: EntityId,
 ) -> Result<WithdrawalView, Error> {
-    app.get(&format!(
-        "/internal/bramp/withdrawals/{id}?account={account}"
-    ))
-    .await
+    Ok(app.chain.withdrawal(account, id).await?)
 }
 
 async fn read_deposit(
@@ -49,6 +46,5 @@ async fn read_deposit(
     account: protocol::AccountId32,
     id: EntityId,
 ) -> Result<DepositView, Error> {
-    app.get(&format!("/internal/bramp/deposits/{id}?account={account}"))
-        .await
+    Ok(app.chain.deposit(account, id).await?)
 }

@@ -139,7 +139,7 @@ async fn command(
         command,
     )?;
     let signed = PreparedCall::new(call)?.with_signature(Sr25519Signature::from_bytes([0; 64]));
-    Ok(provider.execute(signed, UnixSeconds::new(now)).await?)
+    Ok(provider.execute(signed).await?)
 }
 
 #[tokio::test]

@@ -322,32 +322,14 @@ impl App {
             stream_slots: Arc::new(Semaphore::new(256)),
         })
     }
-    /// Ask the chain's wallet and provider routes, in this process.
+    /// Ask the chain's wallet routes, in this process.
     pub(crate) async fn send(
         &self,
         method: axum::http::Method,
         path: &str,
         body: Option<Vec<u8>>,
     ) -> Result<InternalResponse, Error> {
-        use tower::ServiceExt;
-        let (router, token) = self.chain.router().map_err(|_| Error::Dependency)?;
-        let request = axum::http::Request::builder()
-            .method(method)
-            .uri(path)
-            .header(axum::http::header::AUTHORIZATION, format!("Bearer {token}"))
-            .header(axum::http::header::CONTENT_TYPE, "application/json")
-            .body(axum::body::Body::from(body.unwrap_or_default()))
-            .map_err(|_| Error::Internal)?;
-        let response = router
-            .oneshot(request)
-            .await
-            .map_err(|_| Error::Dependency)?;
-        let status = response.status();
-        let body = axum::body::to_bytes(response.into_body(), RESPONSE_LIMIT)
-            .await
-            .map_err(|_| Error::Dependency)?
-            .to_vec();
-        Ok(InternalResponse { status, body })
+        self.chain.send(method, path, body).await
     }
     pub(crate) async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, Error> {
         self.send(axum::http::Method::GET, path, None)
@@ -368,7 +350,7 @@ impl App {
         .decode()
     }
     pub(crate) async fn snapshot(&self) -> Result<CoreSnapshot, Error> {
-        let snapshot: CoreSnapshot = self.get("/internal/snapshot").await?;
+        let snapshot = self.chain.snapshot().await?;
         if snapshot.schema_version != 5 {
             return Err(Error::Dependency);
         }
@@ -386,13 +368,14 @@ impl App {
         Ok(())
     }
 }
-/// The answer of the chain's wallet and provider routes.
+/// The answer of the chain's wallet routes, or of a test fake's routes.
 pub(crate) struct InternalResponse {
     pub(crate) status: StatusCode,
-    body: Vec<u8>,
+    pub(crate) body: Vec<u8>,
 }
 impl InternalResponse {
     /// The code of a refusal, when its body names one.
+    #[cfg(test)]
     pub(crate) fn error_code(&self) -> Option<String> {
         #[derive(serde::Deserialize)]
         struct Refusal {
@@ -401,6 +384,17 @@ impl InternalResponse {
         serde_json::from_slice::<Refusal>(&self.body)
             .ok()
             .map(|refusal| refusal.code)
+    }
+    /// The JSON body of a successful answer, or the refusal.
+    #[cfg(test)]
+    pub(crate) fn answer<T: DeserializeOwned>(self) -> Result<T, crate::chain::Refused> {
+        if !self.status.is_success() {
+            return Err(crate::chain::Refused {
+                code: self.error_code(),
+                status: self.status,
+            });
+        }
+        serde_json::from_slice(&self.body).map_err(|_| crate::chain::Refused::unreadable())
     }
     /// The JSON body of a successful answer.
     pub(crate) fn decode<T: DeserializeOwned>(self) -> Result<T, Error> {
@@ -414,8 +408,8 @@ impl InternalResponse {
         serde_json::from_slice(&self.body).map_err(|_| Error::Dependency)
     }
 }
-// ponytail: bounded whole snapshot for this POC; paginate provider reads as data grows.
-const RESPONSE_LIMIT: usize = 32 * 1024 * 1024;
+/// The largest answer read from the chain's in-process routes.
+pub(crate) const RESPONSE_LIMIT: usize = 32 * 1024 * 1024;
 pub(crate) fn now() -> Result<i64, Error> {
     i64::try_from(
         SystemTime::now()

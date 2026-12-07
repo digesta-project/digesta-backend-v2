@@ -161,7 +161,7 @@ impl Config {
             .map(str::to_owned)
             .collect();
         for origin in &origins {
-            let parsed = reqwest::Url::parse(origin).map_err(|_| Error::Config)?;
+            let parsed = url::Url::parse(origin).map_err(|_| Error::Config)?;
             if !matches!(parsed.scheme(), "http" | "https")
                 || parsed.origin().ascii_serialization() != *origin
             {

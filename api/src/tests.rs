@@ -252,7 +252,6 @@ struct Fake {
     /// The wallet refuses to sign, with this code.
     signing_rejection: Option<&'static str>,
     catalog_requests: Vec<protocol::provider_core::SkillRequestCore>,
-    reasons: Vec<protocol::provider_core::ReasonCore>,
     fail_catalog_completion: bool,
     snapshot_failures: usize,
     next_outcome: Option<ExecutionOutcome>,
@@ -294,7 +293,6 @@ fn fake() -> Result<Arc<Mutex<Fake>>, ContractError> {
         refusal_code: None,
         signing_rejection: None,
         catalog_requests: vec![],
-        reasons: vec![],
         fail_catalog_completion: false,
         snapshot_failures: 0,
         next_outcome: None,
@@ -347,13 +345,6 @@ fn internal(fake: Arc<Mutex<Fake>>) -> Router {
             let fake=fake.lock().await;
             let account=query.get("account").and_then(|v|v.parse::<AccountId32>().ok());
             Json(fake.catalog_requests.iter().filter(|r|account==Some(fake.snapshot.info.root_account)||account==Some(r.requester)).cloned().collect::<Vec<_>>())
-        }))
-        .route("/internal/lifecycle-reasons", get(|State(fake): State<Arc<Mutex<Fake>>>, axum::extract::Query(query): axum::extract::Query<BTreeMap<String,String>>| async move {
-            let fake=fake.lock().await;
-            let after=query.get("after").and_then(|v|v.parse::<usize>().ok()).unwrap_or(0);
-            let limit=query.get("limit").and_then(|v|v.parse::<usize>().ok()).unwrap_or(256);
-            let reasons=fake.reasons.iter().skip(after).take(limit).cloned().collect::<Vec<_>>();
-            Json(protocol::provider_core::ReasonPageV1{generation:fake.snapshot.info.provider_instance_id,start:after as u64,next:(after+reasons.len()) as u64,total:fake.reasons.len() as u64,reasons})
         }))
         .route("/internal/signing-jobs", post(sign))
         .route(

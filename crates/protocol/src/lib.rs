@@ -91,7 +91,7 @@ wire_enum!(/// Absent until execution approval; funded milestones activate in or
     MilestoneStatus { NotStarted, InProgress, CompletionRequested, Completed, Disputed, ChangesRequested });
 wire_enum!(/// Planning delivery acceptance is separate from execution approval.
     PlanningStatus { AwaitingQuote, Quoted, Accepted, Delivered, Completed, Disputed });
-wire_enum!(/// Tracking vocabulary retained from the legacy provider.
+wire_enum!(/// The kinds of tracked task.
     TaskType { Feature, Bug, Task, Epic, Story });
 wire_enum!(/// Six tracking priorities, ordered only by business UI convention.
     TaskPriority { Lowest, Low, Medium, High, Highest, Blocker });

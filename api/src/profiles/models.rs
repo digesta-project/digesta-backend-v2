@@ -145,7 +145,7 @@ fn optional_text(value: Option<&str>, max_bytes: usize) -> Result<(), Error> {
 fn url(value: Option<&str>) -> Result<(), Error> {
     if let Some(value) = value {
         required_text(value, 2_048)?;
-        let parsed = reqwest::Url::parse(value).map_err(|_| Error::Invalid)?;
+        let parsed = url::Url::parse(value).map_err(|_| Error::Invalid)?;
         if !matches!(parsed.scheme(), "http" | "https")
             || parsed.host_str().is_none()
             || !parsed.username().is_empty()

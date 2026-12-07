@@ -42,12 +42,6 @@ pub trait ProviderApi: Clone + Send + Sync + 'static {
         call: SignedContractCallV1,
         now: UnixSeconds,
     ) -> impl Future<Output = Result<OperationReceipt>> + Send;
-    /// Bounded private lifecycle facts; no explanatory text is returned.
-    fn lifecycle_reasons(
-        &self,
-        after: u64,
-        limit: usize,
-    ) -> impl Future<Output = Result<protocol::provider_core::ReasonPageV1>> + Send;
     /// Requests visible to their worker or the configured system account.
     fn skill_requests(
         &self,

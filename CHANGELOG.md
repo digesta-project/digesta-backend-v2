@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The repository is flatter: the API is in `api/` (was `services/api`), with
+  its OpenAPI document `api/openapi.json` (was `contracts/openapi.json`), and
+  Compose, the API's Dockerfile, the gateway, the checks and the scripts are in
+  `tools/` (were `infra/` and `scripts/`). `scripts/poc-e2e.py` is
+  `tools/e2e.py`, `infra/verify.py` is `tools/check_compose.py`, and the API's
+  Dockerfile is `tools/Dockerfile`. The image serves the document from
+  `/app/api/openapi.json`, and `OPENAPI_PATH` defaults to `api/openapi.json`: a
+  deployment that sets `OPENAPI_PATH=/app/contracts/openapi.json`, as the old
+  Compose file did, must change or drop it, or the API does not start.
 - The documentation is the README, `CONTRIBUTING.md`, `SECURITY.md` and four
   pages in `docs/`: architecture, marketplace, operations and security. The
   status, verification, Compose, preview, rename, ADR and per-topic operations

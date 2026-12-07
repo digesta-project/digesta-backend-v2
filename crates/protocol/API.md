@@ -178,8 +178,8 @@ detailed reservations remain internal provider data.
 
 ## Browser integration
 
-The complete public schema is `contracts/openapi.json`. The API serves it at
-`/api/openapi.json` from `OPENAPI_PATH` (default `contracts/openapi.json`).
+The complete public schema is `api/openapi.json`. The API serves it at
+`/api/openapi.json` from `OPENAPI_PATH` (default `api/openapi.json`).
 Registration, login with a password or a passkey, the schema document,
 GET /api/platform, GET /api/catalog, public profile projections and individual
 dispute reads are public;

@@ -5,7 +5,7 @@ the REST/JSON API. The API authenticates
 users, queues operations and submits them, signed with the user's session key,
 to the contracts on the fork, which own contractual state. The API stores
 descriptive data and task text/progress. No browser calls the contracts
-directly. The [OpenAPI contract](../contracts/openapi.json) is the
+directly. The [OpenAPI contract](../api/openapi.json) is the
 field-level source of truth and is also served at `GET /api/openapi.json`.
 
 ## Conceptual flow
@@ -227,7 +227,7 @@ After approval, expect status sequence `InProgress, NotStarted, NotStarted,
 NotStarted`. Submit and accept each milestone using *its own* milestone and
 submission IDs; check that the next one starts and the final acceptance sets
 `project.completed` to `true`. The executable fixture is
-[`scripts/poc-e2e.py`](../scripts/poc-e2e.py).
+[`tools/e2e.py`](../tools/e2e.py).
 
 ### Notifications and rejection branch
 
@@ -253,7 +253,7 @@ No API exists to resolve or unlock the case.
 ```sh
 cargo build -p api --release --locked
 cargo test -p api --release --locked --no-run
-python3 scripts/poc-e2e.py --binaries target/release --kreivo-snapshot /path/to/kreivo.snap
+python3 tools/e2e.py --binaries target/release --kreivo-snapshot /path/to/kreivo.snap
 ```
 
 The script requires PostgreSQL's `initdb`, `pg_ctl` and `psql` commands and a

@@ -59,7 +59,7 @@ keeps a session key per account, in memory, limited to contract calls.
   [seed the development accounts](docs/operations.md#development-accounts).
 - [Walk through the marketplace](docs/marketplace.md).
 - Integrate a frontend from the [HTTP guide](crates/protocol/API.md) and
-  [OpenAPI](contracts/openapi.json), also served at `/api/openapi.json`.
+  [OpenAPI](api/openapi.json), also served at `/api/openapi.json`.
   Sessions use an HttpOnly cookie; writes need `X-CSRF-Token`, and retryable
   ones `Idempotency-Key`. A business write returns an operation: show it as
   done only when it has a `receipt` or a `taskResult`.
@@ -67,13 +67,13 @@ keeps a session key per account, in memory, limited to contract calls.
 
 | Path | What it is |
 |---|---|
-| [services/api](services/api/README.md) | The API: routes, identity, content, operations |
+| [api](api/README.md) | The API: routes, identity, content, operations |
 | [crates/protocol](crates/protocol/README.md) | Public types, contract call encoding and validated values |
 | [crates/chain-provider](crates/chain-provider/README.md) | The contracts on a fork of Kreivo, in the API's process |
 | [crates/kreivo](crates/kreivo/README.md) | Kreivo client: contract calls, pass accounts, sessions and the fork |
 | [crates/bloque-rs](crates/bloque-rs/README.md) | A standalone Bloque client, not used by the API yet |
 | [bundles](bundles/README.md) | The pinned Dao and Project contract bundles |
-| `infra/`, `scripts/` | Compose, the API image, the gateway, checks and seeding |
+| `tools/` | Compose, the API image, the gateway, checks and seeding |
 | [docs](docs/) | [Architecture](docs/architecture.md), [operations](docs/operations.md), [security](docs/security.md) |
 
 The contracts' [source](https://github.com/digesta-project/contracts) contains

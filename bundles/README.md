@@ -10,7 +10,7 @@ The Dao and Project contracts that the API deploys on a fork of Kreivo.
 
 The API reads the bundles from `KREIVO_CONTRACTS_DIR`; the API image holds
 them in `/app/bundles`. The fork tests of `kreivo`, `chain-provider` and `api`
-and `scripts/poc-e2e.py` read them here.
+and `tools/e2e.py` read them here.
 
 The bundles keep the contributor metadata they were built with. Editing it
 changes their code hash, and a saved fork starts again only with the bundles

@@ -7,7 +7,10 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 
 fn document() -> Result<Value, serde_json::Error> {
-    serde_json::from_str(include_str!("../../../contracts/openapi.json"))
+    serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../api/openapi.json"
+    )))
 }
 
 fn check_references(document: &Value, value: &Value) {

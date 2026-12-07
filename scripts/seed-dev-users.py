@@ -13,8 +13,8 @@ poc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(poc)
 
 
-def seed(base, admin_password):
-    admin = poc.Client(base)
+def seed(base, admin_password, origin=poc.ORIGINS[0]):
+    admin = poc.Client(base, origin)
     admin.authenticate("/api/auth/login", {"username": "admin", "password": admin_password})
     poc.require(admin.session["isAdmin"], "administrator required")
     catalog = admin.request("GET", "/api/catalog")
@@ -27,7 +27,7 @@ def seed(base, admin_password):
         for index in range(1, count + 1):
             username, name = f"{kind}{index}", f"{kind.title()} {index}"
             credentials = {"username": username, "password": f"{name} 1234!"}
-            actor = poc.Client(base)
+            actor = poc.Client(base, origin)
             session = actor.request("POST", "/api/auth/register", {**credentials, "displayName": name}, (201, 409))
             if "principalId" in session:
                 actor.session = session
@@ -78,5 +78,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://localhost:8088")
     parser.add_argument("--admin-password-file", type=Path, required=True)
+    # The requests carry an Origin that the API allows: Compose allows this one by default.
+    parser.add_argument("--origin", default="http://localhost:5173")
     args = parser.parse_args()
-    seed(args.base_url, args.admin_password_file.read_text().strip())
+    seed(args.base_url, args.admin_password_file.read_text().strip(), args.origin)

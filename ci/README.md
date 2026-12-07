@@ -9,8 +9,8 @@ bash scripts/verify.sh app
 
 ## Prerequisites
 
-- The pinned Rust 1.96.1 toolchain, rustfmt, Clippy and the
-  `wasm32-unknown-unknown` target. The installer sets up those components.
+- The pinned Rust 1.96.1 toolchain, rustfmt and Clippy. The installer sets up
+  those components.
 - Python 3 and PostgreSQL server tools `initdb`, `pg_ctl` and `psql` on `PATH`.
   On Debian/Ubuntu, install `postgresql` and add its versioned server bin
   directory (for example `/usr/lib/postgresql/17/bin`) to `PATH`.
@@ -19,7 +19,7 @@ bash scripts/verify.sh app
   directory is needed.
 
 Application verification runs formatting, workspace check, strict Clippy,
-workspace tests, doctests, workspace build and the frontend WASM check. It uses
+workspace tests, doctests and workspace build. It uses
 Cargo's built-in test runner; Nextest is not a prerequisite.
 
 `scripts/test_postgres.py` starts disposable PostgreSQL for workspace tests and
@@ -78,8 +78,8 @@ cargo test -p api --release --locked --no-run
 python3 scripts/poc-e2e.py --binaries target/release --kreivo-snapshot "$KREIVO_FORK_SNAPSHOT"
 ```
 
-These are API checks. Browser behavior and the external frontend require a
-separate walkthrough.
+These are API checks. Browser behavior and a frontend require a separate
+walkthrough.
 
 ## Container and gateway checks
 
@@ -89,15 +89,14 @@ With a running Docker daemon accessible to your user:
 bash scripts/verify.sh containers
 ```
 
-This checks Compose isolation, the independent frontend override, Nginx routing
-and SSE transport, then builds the API image as a local `:verification` tag. It publishes nothing and reads no application secrets.
+This checks Compose isolation, Nginx routing and SSE transport, then builds the API image as a local `:verification` tag. It publishes nothing and reads no application secrets.
 To check Compose rendering alone without a daemon:
 
 ```sh
 python3 infra/verify.py --config-only
 ```
 
-See the [Compose guide](../infra/README.md) for the full stack and browser image.
+See the [Compose guide](../infra/README.md) for the full stack.
 
 ## Dependency policy and optional tools
 

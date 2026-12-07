@@ -1,7 +1,7 @@
 # Marketplace happy path
 
-This guide describes the implemented flow on a fork of Kreivo. Both the
-external frontend and Leptos call the same REST/JSON API. The API authenticates
+This guide describes the implemented flow on a fork of Kreivo. Frontends call
+the REST/JSON API. The API authenticates
 users, queues operations and submits them, signed with the user's session key,
 to the contracts on the fork, which own contractual state. The API stores
 descriptive data and task text/progress. No browser calls the contracts
@@ -64,8 +64,7 @@ alternative path is tested separately from the successful settlement path.
 
 ## Technical flow
 
-Use the same API origin for either frontend, for example
-`http://localhost:8088` in the local Compose setup. The adapter uses PostgreSQL
+The API's origin in the local Compose setup is `http://localhost:8088`. The adapter uses PostgreSQL
 for credentials, sessions, descriptive profiles, transport operations and
 notifications and task content; the contracts on the fork own contractual
 state, task IDs and assignees.

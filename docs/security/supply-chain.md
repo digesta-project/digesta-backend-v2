@@ -26,14 +26,13 @@ Its exceptions are in [deny.toml](../../deny.toml), each with its reason;
 `cargo audit` ignores the one vulnerability, in `.cargo/audit.toml`, and only
 warns about unmaintained crates:
 
-- CC0-1.0 or BSL-1.0 for single crates: `constant_time_eq` 0.1.5 through
-  smoldot, and `base16` and `xxhash-rust` through leptos in `apps/example-web`.
+- CC0-1.0 for one crate: `constant_time_eq` 0.1.5 through smoldot.
 - RUSTSEC-2026-0620 in `curve25519-dalek` 4.1.3, through schnorrkel,
   ed25519-zebra and x25519-dalek: its AVX-512 backend is used only by a nightly
   compiler, and every build is pinned to stable 1.96.1. A nightly build would
   need the advisory looked at again.
-- Unmaintained crates that a dependency still requires: `libsecp256k1` through
-  smoldot, and the compile-time macro `paste` through leptos.
+- An unmaintained crate that a dependency still requires: `libsecp256k1`
+  through smoldot.
 
 `cargo audit` reads the whole lock file, so it also fails on a crate that is
 locked but not compiled. Advisories are fetched when the check runs: one
@@ -50,7 +49,7 @@ Dependabot watches the Cargo workspace and the GitHub Actions. See
 [verification](../../ci/README.md). A passing
 `cargo-deny` advisory check is not a claim that every dependency is safe.
 
-Docker frontend builds use wasm-bindgen-cli directly; the earlier Trunk build-tool graph was removed. Application-lock auditing does not by itself audit separately installed build tools or container packages.
+Application-lock auditing does not by itself audit separately installed build tools or container packages.
 
 Unsafe/native/cryptographic dependencies require the review described in [contributing](../../CONTRIBUTING.md). Production image scans, published SBOMs, signed provenance and artifact signing are not implemented release guarantees.
 

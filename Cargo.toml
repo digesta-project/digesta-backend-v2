@@ -6,7 +6,6 @@ members = [
   "crates/kreivo",
   "crates/chain-provider",
   "services/api",
-  "apps/example-web",
 ]
 
 [workspace.package]
@@ -48,8 +47,6 @@ zeroize = { version = "1.9.0", features = ["derive"] }
 argon2 = { version = "0.5.3", default-features = false, features = ["std", "zeroize"] }
 sha2 = "0.10.9"
 time = { version = "0.3.55", default-features = false, features = ["parsing", "large-dates"] }
-leptos = { version = "0.8.19", default-features = false, features = ["csr"] }
-gloo-net = { version = "0.7.0", default-features = false, features = ["http", "json"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

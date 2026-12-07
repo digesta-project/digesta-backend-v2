@@ -10,11 +10,6 @@
 !crates/**
 !services/
 !services/**
-!apps/
-!apps/example-web/
-!apps/example-web/Cargo.toml
-!apps/example-web/src/
-!apps/example-web/src/**
 **/target
 **/node_modules
 **/dist

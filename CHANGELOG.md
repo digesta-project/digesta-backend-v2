@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The example Leptos frontend (`apps/example-web`) is removed, with its image,
+  its Compose service and the WASM check. Compose runs PostgreSQL, the API and
+  the gateway, which serves `/api/` and answers 404 elsewhere; a frontend runs
+  separately, and Compose allows `http://localhost:5173` by default for its
+  origin and passkeys, where it allowed `http://localhost:8088` and
+  `http://127.0.0.1:8088`; `scripts/seed-dev-users.py` sends that origin unless
+  given `--origin`. `infra/compose.external-frontend.yaml` and
+  `EXTERNAL_FRONTEND_IMAGE` are gone. The gateway answers `/gateway-health` for
+  its health check.
 - The API's log shows the warnings and errors of crates that use `log`, and
   on a fork the fork's and the Kreivo runtime's records from info. When the
   fork drops a transaction while building its block, a warning reports the

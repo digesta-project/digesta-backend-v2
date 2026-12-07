@@ -8,7 +8,7 @@ Before marking a feature complete, run its acceptance checks and applicable [ver
 
 Pushing a tag that matches `v*.*.*` runs `.github/workflows/release.yml`:
 
-1. **verify** calls the shared Verify workflow, requiring the tagged commit to belong to `master`. It runs `bash scripts/verify.sh app`, including disposable PostgreSQL tests and the frontend WASM check, with Rust 1.96.1, the compiler used by `infra/backend.Dockerfile`. Its `fork` job runs `bash scripts/verify.sh fork`, including the end-to-end scenarios, on the pinned snapshot of Kreivo, so the release that holds the snapshot must exist. Its `dependencies` job runs `cargo deny` and `cargo audit` on the workspace. The same checks run on PRs and pushes to `master`.
+1. **verify** calls the shared Verify workflow, requiring the tagged commit to belong to `master`. It runs `bash scripts/verify.sh app`, including disposable PostgreSQL tests, with Rust 1.96.1, the compiler used by `infra/backend.Dockerfile`. Its `fork` job runs `bash scripts/verify.sh fork`, including the end-to-end scenarios, on the pinned snapshot of Kreivo, so the release that holds the snapshot must exist. Its `dependencies` job runs `cargo deny` and `cargo audit` on the workspace. The same checks run on PRs and pushes to `master`.
 2. **publish** builds the `api` target of `infra/backend.Dockerfile` and pushes it to GHCR. It runs only if verify passes.
 
 The registry namespace is the lowercase GitHub repository owner, derived at

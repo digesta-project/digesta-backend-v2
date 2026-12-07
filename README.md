@@ -14,10 +14,11 @@ transactions to live Kreivo. See [current capabilities and limits](docs/status.m
 
 Use Linux, Docker Compose 2.24.4 or newer, and a running Docker daemon. Images build
 their own toolchains. Follow the [Compose startup steps](infra/README.md#start) to
-generate private development secrets and start PostgreSQL, the API on a fork of
-Kreivo and the frontend. They need a snapshot of Kreivo, about 25 MB, which
-they download with `gh` and bring to today with Rust 1.96.1 on the host.
-Open **http://localhost:8088**. The guide covers login, persistent data and shutdown.
+generate private development secrets and start PostgreSQL and the API on a fork
+of Kreivo. They need a snapshot of Kreivo, about 25 MB, which they download
+with `gh` and bring to today with Rust 1.96.1 on the host. The API answers under
+**http://localhost:8088/api/** (for example `/api/openapi.json`); a frontend runs separately and calls it. The
+guide covers login, persistent data and shutdown.
 
 [Development accounts and seeding](docs/operations/local-development.md#local-development-accounts)
 provide disposable clients, coordinators and workers.
@@ -50,7 +51,6 @@ and recovery boundaries.
 | [chain-provider](crates/chain-provider/README.md) | The contracts on a fork of Kreivo, in the API's process |
 | [kreivo](crates/kreivo/README.md) | Kreivo client: contract calls, pass accounts, sessions and the fork |
 | [bundles](bundles/README.md) | The pinned Dao and Project contract bundles |
-| [example-web](apps/example-web/README.md) | Independent example frontend |
 | [bloque](crates/bloque-rs/README.md) | Standalone unofficial Bloque client; not an active backend integration |
 | `infra/` | Compose, images, gateway and preview deployment tooling |
 
@@ -63,7 +63,7 @@ rebuild them.
 - [HTTP contract and examples](crates/protocol/API.md)
 - [OpenAPI](contracts/openapi.json), also served at `/api/openapi.json`
 - [DAO profile configuration](services/api/README.md#public-platform-profile)
-- [External frontend setup](infra/README.md#another-frontend)
+- [Frontend setup](infra/README.md#a-frontend)
 
 Sessions use an HttpOnly cookie. Authenticated mutations require `X-CSRF-Token`;
 retryable operations use `Idempotency-Key`. Business writes return an operation
@@ -81,10 +81,9 @@ bash scripts/install-dev-tools.sh
 bash scripts/verify.sh app
 ```
 
-This runs Rust checks/tests and frontend WASM verification against disposable
-PostgreSQL. The [verification guide](ci/README.md) also covers the checks on a
-fork of Kreivo and the end-to-end scenarios, dependency policy, containers and
-browser limits. Use on-disk
+This runs the Rust checks and tests against disposable PostgreSQL. The
+[verification guide](ci/README.md) also covers the checks on a fork of Kreivo
+and the end-to-end scenarios, dependency policy and containers. Use on-disk
 `TMPDIR` and Cargo output directories when `/tmp` is RAM-backed.
 
 Features and their requirements are planned in [GitHub issues](https://github.com/digesta-project/digesta-backend-v2/issues); the repository documents what the code does.

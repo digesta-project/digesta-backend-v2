@@ -2,10 +2,10 @@
 
 Use the [Compose startup guide](../../infra/README.md#start) from the repository
 root. It covers prerequisites, generated secrets, administrator login, data
-persistence and the independent frontend. No agent setup is required.
+persistence and how a frontend connects. No agent setup is required.
 
-The stack includes Nginx, a frontend, the API and PostgreSQL. The gateway
-listens on localhost:8088. The API stores its data in PostgreSQL and runs the
+The stack includes Nginx, the API and PostgreSQL. The gateway
+listens on localhost:8088 and serves `/api/`. The API stores its data in PostgreSQL and runs the
 contracts on a fork of Kreivo saved under `data/chain`. A fresh fork deploys the
 contracts and minimal catalog at the first start. Keep the same secret/data set
 and snapshot when restarting. See [data ownership](../architecture.md).

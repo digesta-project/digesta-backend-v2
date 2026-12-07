@@ -1,12 +1,12 @@
 # Local development deployment
 
-This Compose stack is a local POC, not a production deployment. Nginx publishes only `127.0.0.1:8088`: `/api/` goes to the API and `/` to an independently built frontend. The API runs the contracts on a fork of Kreivo in its own process and keeps its data in PostgreSQL. There is no Docker socket mount or automatic proxy discovery.
+This Compose stack is a local POC, not a production deployment. Nginx publishes only `127.0.0.1:8088` and serves `/api/` from the API; a frontend runs separately (see [A frontend](#a-frontend)). The API runs the contracts on a fork of Kreivo in its own process and keeps its data in PostgreSQL. There is no Docker socket mount or automatic proxy discovery.
 
 ## Start
 
 An existing environment keeps its database, data directory and secrets together; see [environment compatibility](../docs/project/digesta-rename.md).
 
-Run from the workspace root on Linux with Docker Compose 2.24.4 or newer and a running Docker daemon accessible to your user. Container builds install their own toolchain and wasm-bindgen-cli 0.2.128. Getting the snapshot also needs `gh`, Python 3 and Rust 1.96.1 on the host.
+Run from the workspace root on Linux with Docker Compose 2.24.4 or newer and a running Docker daemon accessible to your user. The API image builds its own toolchain. Getting the snapshot also needs `gh`, Python 3 and Rust 1.96.1 on the host.
 
 The API needs a snapshot of Kreivo, about 25 MB. Download the pinned one
 ([verification](../ci/README.md#on-a-fork-of-kreivo) names its release) and,
@@ -41,9 +41,9 @@ account transactions and the end of sessions, so one that was stopped, or
 running with nothing saved, for weeks catches up as long. The snapshot file must stay at `KREIVO_SNAPSHOT` for the container
 to start, even when the API resumes from `data/chain`.
 
-Open <http://localhost:8088>. The initial administrator username is `admin`; its password is in the private `bootstrap-admin-password` file. Enter it locally into the login form; do not paste it into logs, issues, or chat. No private key is available to browsers.
+The API answers under `http://localhost:8088/api/`, for example <http://localhost:8088/api/openapi.json>. The initial administrator username is `admin`; its password is in the private `bootstrap-admin-password` file. Enter it locally into a frontend's login form; do not paste it into logs, issues, or chat. No private key is available to browsers.
 
-The two Docker networks are `edge` (gateway, frontend, API) and `backend`
+The two Docker networks are `edge` (gateway, API) and `backend`
 (API, PostgreSQL). The latter is internal; PostgreSQL has no published host
 port. Credentials, sessions, profiles, operations and notifications use the
 `adapter-postgres-data` named volume. Backend processes see only required
@@ -81,41 +81,41 @@ and `KREIVO_SNAPSHOT`, to resume the same environment. Use a private directory
 outside the repository on a persistent filesystem if you need longer-lived local
 data. Never generate new secrets over an existing environment.
 
-## Another frontend
+## A frontend
 
-Both frontends consume the same `/api` REST and authenticated SSE contract. Leptos does not run inside the adapter and has no server-function dependency. Its runtime API URL is supplied by `/config.js`, which defaults to `window.DIGESTA_API_BASE = "/api"`; changing the URL requires no backend rebuild. A different public config can be mounted read-only at `/etc/digesta/config.js` in the frontend container. Never put secrets in that file.
-
-To replace only the frontend with an existing team image that listens on port 8080:
-
-```sh
-export EXTERNAL_FRONTEND_IMAGE=your-team/frontend:local
-docker compose -f infra/compose.yaml -f infra/compose.external-frontend.yaml \
-  up -d --no-build frontend
-```
-
-The replacement inherits the read-only filesystem, non-root user, and temporary-directory contract; build it accordingly, or adapt the override to its documented runtime requirements. The gateway resolves the frontend service through Docker DNS, so recreating that service requires no backend rebuild. The replacement must serve its own SPA/static content on `/` and use the documented API.
-
-For a separately hosted development frontend, add its **exact** origin to `ALLOWED_ORIGINS` and recreate the adapter:
+A frontend is built and served on its own and uses the documented `/api` REST
+and authenticated SSE contract. The stack allows one origin by default,
+`http://localhost:5173`, the port of Vite's development server, and accepts
+passkeys made on that page. For another origin, set its **exact** value and
+recreate the API:
 
 ```sh
-export ALLOWED_ORIGINS=http://localhost:8088,http://127.0.0.1:8088,http://localhost:5173
+export ALLOWED_ORIGINS=http://localhost:3000
+export WEBAUTHN_ORIGIN=http://localhost:3000
 docker compose -f infra/compose.yaml up -d --no-deps api
 ```
 
-Use credentialed browser requests and the session-bound CSRF token. Do not use wildcard credentialed CORS. Prefer the same hostname for local frontend/API URLs; unrelated sites require a separate TLS/cookie policy. HTTP and `COOKIE_SECURE=false` are local-only choices. Nginx does not add permissive CORS headers or alter cookies.
+`ALLOWED_ORIGINS` takes a comma-separated list; passkeys work only on the page
+at `WEBAUTHN_ORIGIN`. `http://127.0.0.1:5173` is another origin than
+`http://localhost:5173` and is not allowed by default. To seed the
+[development accounts](../docs/operations/local-development.md#local-development-accounts)
+for another origin, pass it to the seed script with `--origin`. Use credentialed browser
+requests and the session-bound CSRF token. Do not use wildcard credentialed
+CORS. A page on `localhost` and the API on `localhost:8088` are the same site,
+so the session cookie works over local HTTP; unrelated sites require a separate
+TLS/cookie policy. HTTP and `COOKIE_SECURE=false` are local-only choices. Nginx
+does not add permissive CORS headers or alter cookies.
 
 ## Build and inspect
 
 ```sh
-# Backend-only builds do not install browser tooling or compile browser WASM.
 docker compose -f infra/compose.yaml build api
-docker compose -f infra/compose.yaml build frontend
 docker compose -f infra/compose.yaml exec gateway nginx -t
 docker compose -f infra/compose.yaml ps
 python3 infra/verify.py
 ```
 
-`verify.py` checks the rendered Compose security boundaries and both actual Nginx configurations, then performs an HTTP routing/SSE-format smoke against a disposable test upstream. It requires Docker and Python 3; it reads no application secrets and starts no application services. Add `--config-only` to check Compose without accessing the Docker daemon. The end-to-end scenarios (`scripts/poc-e2e.py`) separately verify business calls, authentication and incremental notification replay. Health checks use service-local `/health` endpoints; the gateway blocks `/health`, `/ready`, and `/internal` rather than exposing them publicly. SSE uses HTTP/1.1, no proxy buffering/cache, and a one-hour read timeout; the adapter must send heartbeats within that interval. Access logs omit query strings and request bodies.
+`verify.py` checks the rendered Compose security boundaries and the gateway's Nginx configuration, then performs an HTTP routing/SSE-format smoke against a disposable test upstream. It requires Docker and Python 3; it reads no application secrets and starts no application services. Add `--config-only` to check Compose without accessing the Docker daemon. The end-to-end scenarios (`scripts/poc-e2e.py`) separately verify business calls, authentication and incremental notification replay. Health checks use service-local `/health` endpoints; the gateway blocks `/health`, `/ready`, and `/internal` rather than exposing them publicly, and answers its own `/gateway-health`. SSE uses HTTP/1.1, no proxy buffering/cache, and a one-hour read timeout; the adapter must send heartbeats within that interval. Access logs omit query strings and request bodies.
 
 The image versions are fixed local-development tags, not release digests. A production release requires digest pinning, current image vulnerability/SBOM evidence, TLS, hardened secret management and the corresponding deployment approval. Backend build/runtime images are both Debian Bookworm (glibc); do not export these binaries into Alpine/musl runtimes.
 
@@ -125,4 +125,3 @@ The image versions are fixed local-development tags, not release digests. A prod
 - [Compose service configuration](https://docs.docker.com/reference/compose-file/services/)
 - [Dockerfile-specific ignore files](https://docs.docker.com/build/building/context/#filename-and-location)
 - [Nginx proxy buffering and URI forwarding](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
-- [wasm-bindgen browser deployment](https://wasm-bindgen.github.io/wasm-bindgen/examples/without-a-bundler.html)

@@ -17,7 +17,6 @@ case "${1:-app}" in
     python3 scripts/test_postgres.py cargo test --workspace --all-targets --all-features --locked
     cargo test --workspace --all-features --doc --locked
     cargo build --workspace --all-targets --all-features --locked
-    cargo check -p example-web --target wasm32-unknown-unknown --locked
     ;;
   fork)
     # The API on a fork of Kreivo, from the snapshot KREIVO_FORK_SNAPSHOT names.

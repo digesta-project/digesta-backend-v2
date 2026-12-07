@@ -10,9 +10,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev p
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY services ./services
-# Cargo resolves every workspace member; this does not build frontend assets.
-COPY apps/example-web/Cargo.toml ./apps/example-web/Cargo.toml
-COPY apps/example-web/src ./apps/example-web/src
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/workspace/target \

@@ -47,9 +47,10 @@ services:
       KREIVO_COMMUNITY: ${KREIVO_COMMUNITY:-4242}
       BOOTSTRAP_ADMIN_USERNAME: admin
       BOOTSTRAP_ADMIN_PASSWORD_FILE: /run/secrets/bootstrap-admin-password
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8088,http://127.0.0.1:8088}
+      # A frontend's development server, on Vite's default port.
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173}
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
-      WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-http://localhost:8088}
+      WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-http://localhost:5173}
       COOKIE_SECURE: "false"
       ENABLE_MOCK_FUNDING: ${ENABLE_MOCK_FUNDING:-false}
       DISPUTE_CHANNEL_ALLOW_PARTICIPANTS: ${DISPUTE_CHANNEL_ALLOW_PARTICIPANTS:-false}
@@ -75,24 +76,6 @@ services:
       start_period: 600s
       retries: 12
 
-  frontend:
-    image: digesta-example-web:local
-    build:
-      context: ..
-      dockerfile: infra/frontend.Dockerfile
-    user: "101:101"
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    tmpfs: ["/tmp:rw,noexec,nosuid,size=32m"]
-    networks: [edge]
-    healthcheck:
-      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/health]
-      interval: 5s
-      timeout: 3s
-      start_period: 5s
-      retries: 12
-
   gateway:
     image: nginx:1.28.3-alpine
     user: "101:101"
@@ -112,9 +95,8 @@ services:
     networks: [edge]
     depends_on:
       api: {condition: service_healthy}
-      frontend: {condition: service_healthy}
     healthcheck:
-      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/]
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/gateway-health]
       interval: 5s
       timeout: 3s
       start_period: 5s

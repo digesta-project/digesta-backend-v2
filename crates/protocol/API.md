@@ -195,7 +195,7 @@ stream closes; the user logs in again. When the session ends by time the browser
 usually drops the cookie with it, so the answer is then 401 `invalid_credentials`, as
 it is without a cookie: compare the time with `expiresAt`. A wrong
 `currentPassword` and a passkey ceremony that was used or has expired answer
-401 `invalid_credentials` too. Secure is enabled outside local HTTP development. Both frontend clients
+401 `invalid_credentials` too. Secure is enabled outside local HTTP development. Browser clients
 send `credentials: "include"`. Credentialed cross-origin access requires an exact
 allowed Origin. Separate same-site origins work with this cookie policy; unrelated
 cross-site hosting requires an explicit cookie/TLS decision, not relaxed defaults.

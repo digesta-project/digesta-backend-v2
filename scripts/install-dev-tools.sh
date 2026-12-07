@@ -13,7 +13,6 @@ case "${1:-app}" in
   app)
     rustup show active-toolchain
     rustup component add rustfmt clippy
-    rustup target add wasm32-unknown-unknown
     echo "Rust application tools ready. PostgreSQL server tools and Python 3 are also required; see ci/README.md."
     ;;
   --security) install_tool cargo-deny 0.20.2; install_tool cargo-audit 0.23.0 ;;

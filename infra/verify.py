@@ -1,4 +1,4 @@
-"""Verify REST-007/008 deployment boundaries without application secrets."""
+"""Verify the Compose stack's boundaries and the gateway without application secrets."""
 
 import json
 import os
@@ -24,18 +24,16 @@ def verify_compose():
     env = dict(os.environ, LOCAL_UID="1000", LOCAL_GID="1000",
                DIGESTA_LOCAL_DIR="/tmp/digesta-config-check-not-created",
                KREIVO_SNAPSHOT="/tmp/digesta-config-check-not-created.snap",
-               EXTERNAL_FRONTEND_IMAGE="team/frontend:verification",
                ALLOWED_ORIGINS="http://localhost:8088")
     args = ["docker", "compose", "-f", str(INFRA / "compose.yaml")]
     config = json.loads(run(*args, "config", "--format", "json", env=env).stdout)
     services = config["services"]
     assert config["name"] == "digesta-kreivo-local"
-    assert set(services) == {"api", "frontend", "gateway", "postgres"}
+    assert set(services) == {"api", "gateway", "postgres"}
     assert {name for name, svc in services.items() if svc.get("ports")} == {"gateway"}
     assert services["gateway"]["ports"][0]["host_ip"] == "127.0.0.1"
     assert services["gateway"]["ports"][0]["published"] == "8088"
     assert set(services["gateway"]["networks"]) == {"edge"}
-    assert set(services["frontend"]["networks"]) == {"edge"}
     assert set(services["api"]["networks"]) == {"edge", "backend"}
     assert config["networks"]["backend"]["internal"] is True
     postgres = services["postgres"]
@@ -43,8 +41,7 @@ def verify_compose():
     assert postgres["environment"]["POSTGRES_USER"] == "digesta"
     assert postgres["environment"]["POSTGRES_DB"] == "digesta_adapter"
     assert postgres["volumes"][0]["source"] == "adapter-postgres-data"
-    for name in {"api", "frontend"}:
-        assert services[name]["image"].startswith("digesta-"), name
+    assert services["api"]["image"].startswith("digesta-")
     for name, service in services.items():
         for volume in service.get("volumes", []):
             assert "docker.sock" not in volume["source"], name
@@ -56,7 +53,6 @@ def verify_compose():
         assert service["cap_drop"] == ["ALL"], name
         assert "no-new-privileges:true" in service["security_opt"], name
         assert len(service["tmpfs"]) == 1 and "size=" in service["tmpfs"][0], name
-    assert not services["frontend"].get("secrets")
     assert not services["gateway"].get("secrets")
     api = services["api"]
     assert {s["source"] for s in api["secrets"]} == {"derivation-secret", "bootstrap-admin-password"}
@@ -65,15 +61,7 @@ def verify_compose():
     assert set(mounts) == {"/data", "/run/kreivo/kreivo.snap"}
     assert mounts["/run/kreivo/kreivo.snap"]["read_only"] is True
     assert not mounts["/data"].get("read_only")
-    override = json.loads(run(
-        *args, "-f", str(INFRA / "compose.external-frontend.yaml"),
-        "config", "--format", "json", env=env,
-    ).stdout)
-    assert "build" not in override["services"]["frontend"]
-    assert override["services"]["frontend"]["image"] == "team/frontend:verification"
-    for name in {"api", "postgres", "gateway"}:
-        assert override["services"][name] == services[name], name
-    print("Compose isolation and external frontend override: PASS")
+    print("Compose isolation: PASS")
 
 
 def verify_nginx():
@@ -83,7 +71,6 @@ def verify_nginx():
     try:
         for label, config, alias in [
             ("adapter", "test-upstream.conf", "api"),
-            ("frontend", "frontend.conf", "frontend"),
             ("gateway", "gateway.conf", "gateway"),
         ]:
             name = f"{network}-{label}"
@@ -95,8 +82,6 @@ def verify_nginx():
                 "--tmpfs", "/tmp:rw,noexec,nosuid,size=32m",
                 "--mount", f"type=bind,src={INFRA / 'nginx' / config},dst=/etc/nginx/nginx.conf,readonly",
             ]
-            if label == "frontend":
-                args += ["--mount", f"type=bind,src={INFRA / 'nginx/config.js'},dst=/etc/digesta/config.js,readonly"]
             result = run(*args, "--entrypoint", "nginx", IMAGE, "-g", "daemon off;", check=False)
             # Docker may create a container even when its startup subsequently fails.
             if result.returncode != 0:
@@ -115,17 +100,15 @@ def verify_nginx():
             return run(*args, f"http://127.0.0.1:8080{path}", check=False)
 
         for _ in range(40):
-            response = get("/")
+            response = get("/gateway-health")
             if response.returncode == 0:
                 break
             time.sleep(0.25)
-        assert response.returncode == 0, response.stderr
-        assert "Welcome to nginx" in response.stdout
+        assert response.returncode == 0 and response.stdout == "ok\n", response.stderr
+        response = get("/")
+        assert "404 Not Found" in response.stderr, response
         response = get("/api")
         assert "location: /api/" in response.stderr.lower(), response.stderr
-        response = get("/config.js")
-        assert response.returncode == 0 and 'DIGESTA_API_BASE = "/api"' in response.stdout
-        assert "no-store" in response.stderr
         response = get("/api/probe?probe=preserved", "Origin: http://localhost:8088",
                        "X-CSRF-Token: probe-csrf", "Cookie: session=probe-cookie")
         assert response.stdout == "GET|/api/probe|preserved|http://localhost:8088|probe-csrf|session=probe-cookie", response

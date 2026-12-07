@@ -4,6 +4,7 @@
   "tagline": "Decentralized Marketplace for Freelancers",
   "description": "Marketplace built around accountability for Web3 and software engineering teams.",
   "sector": "software",
+  "supportEmail": "support@digesta.com",
   "currency": {
     "symbol": "UNIT",
     "name": "Development payment asset",

@@ -104,3 +104,42 @@ fn explicit_profile_is_bounded_validated_and_never_silently_replaced() -> TestRe
     std::fs::remove_file(path)?;
     Ok(())
 }
+
+#[test]
+fn support_email_is_optional_and_checked() -> TestResult {
+    let path = std::env::temp_dir().join(format!(
+        "digesta-platform-{:032x}.json",
+        u128::from_le_bytes(crate::state::random()?)
+    ));
+    let bundled = serde_json::to_value(load(None)?)?;
+    assert_eq!(bundled["supportEmail"], "support@digesta.com");
+    // A profile written before supportEmail existed still loads, and says it has none.
+    let mut older = bundled.clone();
+    older
+        .as_object_mut()
+        .ok_or("not an object")?
+        .remove("supportEmail");
+    std::fs::write(&path, serde_json::to_vec(&older)?)?;
+    let profile = load(Some(&path))?;
+    assert_eq!(profile.support_email, None);
+    assert_eq!(serde_json::to_value(&profile)?["supportEmail"], Value::Null);
+    for invalid in [
+        "no-at-sign".to_owned(),
+        "help me@digesta.com".to_owned(),
+        "help@@digesta.com".to_owned(),
+        "@digesta.com".to_owned(),
+        "help@".to_owned(),
+        "help\u{7}@digesta.com".to_owned(),
+        format!("{}@digesta.com", "a".repeat(250)),
+    ] {
+        let mut profile = bundled.clone();
+        profile["supportEmail"] = json!(invalid);
+        std::fs::write(&path, serde_json::to_vec(&profile)?)?;
+        assert!(
+            matches!(load(Some(&path)), Err(Error::Config)),
+            "{invalid:?}"
+        );
+    }
+    std::fs::remove_file(path)?;
+    Ok(())
+}

@@ -21,12 +21,30 @@ macro_rules! profile_dto {
     };
 }
 
-profile_dto!(/// One DAO's public presentation profile for this deployment.
-PlatformProfile {
-    id: String, name: String, tagline: String, description: String,
-    sector: String, currency: PlatformCurrency, project_types: Vec<String>,
-    terminology: PlatformTerminology,
-});
+/// One DAO's public presentation profile for this deployment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlatformProfile {
+    /// Public profile field `id`.
+    pub id: String,
+    /// Public profile field `name`.
+    pub name: String,
+    /// Public profile field `tagline`.
+    pub tagline: String,
+    /// Public profile field `description`.
+    pub description: String,
+    /// Public profile field `sector`.
+    pub sector: String,
+    /// Where users ask for help, if the deployment names an address.
+    #[serde(default)]
+    pub support_email: Option<String>,
+    /// Public profile field `currency`.
+    pub currency: PlatformCurrency,
+    /// Public profile field `project_types`.
+    pub project_types: Vec<String>,
+    /// Public profile field `terminology`.
+    pub terminology: PlatformTerminology,
+}
 profile_dto!(/// Asset display metadata; this object does not convert amounts.
     PlatformCurrency { symbol: String, name: String, decimals: u8 });
 profile_dto!(/// Plain-text labels and hints used by domain-independent frontends.
@@ -87,6 +105,23 @@ impl PlatformProfile {
         {
             return Err(ContractError::Invalid("platform project types"));
         }
+        if let Some(email) = &self.support_email
+            && !is_email(email)
+        {
+            return Err(ContractError::Invalid("platform support email"));
+        }
         Ok(())
     }
+}
+
+/// At most 254 bytes, one `@` between nonempty parts, no whitespace or
+/// control characters: the syntax of a support or contact email. It does not
+/// check that the address exists.
+#[must_use]
+pub fn is_email(value: &str) -> bool {
+    value.len() <= 254
+        && !value.chars().any(|c| c.is_whitespace() || c.is_control())
+        && value.split_once('@').is_some_and(|(local, domain)| {
+            !local.is_empty() && !domain.is_empty() && !domain.contains('@')
+        })
 }

@@ -10,8 +10,8 @@ decoding at the provider. State authorization runs in the provider transaction.
 ## Public platform profile
 
 `GET /api/platform` is available before login and returns the configured
-`PlatformProfile`: id, name, tagline, description, sector, currency,
-projectTypes and terminology. The nested shape and complete software/Digesta
+`PlatformProfile`: id, name, tagline, description, sector, supportEmail
+(null when the deployment names none), currency, projectTypes and terminology. The nested shape and complete software/Digesta
 example are in OpenAPI. Existing Origin restrictions apply.
 
 The default currency decimals is 0, matching current integer mock amounts.

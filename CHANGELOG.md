@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `GET /api/platform` has `supportEmail`, where users ask for help:
+  `support@digesta.com` in the bundled profile, and `null` when a profile in
+  `PLATFORM_CONFIG_PATH` leaves it out. A profile file without it still loads;
+  one with it does not load in an earlier release, which refuses unknown keys.
 - The API binary no longer links reqwest; it parses URLs with `url`, and reqwest
   is a test dependency.
 - A `justfile` holds the project's commands: `just check`, `just fork`,

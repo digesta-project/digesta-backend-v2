@@ -158,15 +158,9 @@ fn url(value: Option<&str>) -> Result<(), Error> {
 }
 
 fn contact_email(value: Option<&str>) -> Result<(), Error> {
-    // shortcut: basic contact syntax, use a mailbox parser if full RFC support is needed.
     if let Some(email) = value {
         required_text(email, 254)?;
-        let (local, domain) = email.split_once('@').ok_or(Error::Invalid)?;
-        if local.is_empty()
-            || domain.is_empty()
-            || domain.contains('@')
-            || email.chars().any(char::is_whitespace)
-        {
+        if !protocol::is_email(email) {
             return Err(Error::Invalid);
         }
     }

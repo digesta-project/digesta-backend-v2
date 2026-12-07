@@ -65,6 +65,7 @@ dependencies = [
  "base64 0.22.1",
  "chain-provider",
  "getrandom 0.4.3",
+ "log",
  "parity-scale-codec",
  "protocol",
  "reqwest",

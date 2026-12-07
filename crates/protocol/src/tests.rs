@@ -255,8 +255,10 @@ fn optional_deliveries_preserve_existing_command_bytes() -> Result<(), Box<dyn s
         serde_json::from_str::<SubmitMilestoneCompletionRequest>(r#"{"deliverable":{"url":""}}"#)
             .is_err()
     );
-    let doc: serde_json::Value =
-        serde_json::from_str(include_str!("../../../contracts/openapi.json"))?;
+    let doc: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../api/openapi.json"
+    )))?;
     let legacy: CompletionSubmission = serde_json::from_value(
         doc["components"]["schemas"]["CompletionSubmission"]["examples"][0].clone(),
     )?;

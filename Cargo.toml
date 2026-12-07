@@ -5,7 +5,7 @@ members = [
   "crates/protocol",
   "crates/kreivo",
   "crates/chain-provider",
-  "services/api",
+  "api",
 ]
 
 [workspace.package]

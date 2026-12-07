@@ -5,7 +5,10 @@ use serde_json::{Value, json};
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn examples() -> Result<Value, serde_json::Error> {
-    serde_json::from_str(include_str!("../../../contracts/openapi.json"))
+    serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../api/openapi.json"
+    )))
 }
 
 #[test]

@@ -30,7 +30,7 @@ export KREIVO_SNAPSHOT="$DIGESTA_LOCAL_DIR/kreivo.snap"
 (umask 077; set -C
  python3 -c 'import secrets; print(secrets.token_urlsafe(24))' > "$DIGESTA_LOCAL_DIR/secrets/bootstrap-admin-password"
  python3 -c 'import secrets; print(secrets.token_hex(32))' > "$DIGESTA_LOCAL_DIR/secrets/derivation-secret")
-docker compose -f infra/compose.yaml up --build -d --wait
+docker compose -f tools/compose.yaml up --build -d --wait
 ```
 
 Never generate new secrets over an existing environment, and never put these
@@ -54,7 +54,7 @@ is more than about three weeks behind. The snapshot file must stay at
   `KREIVO_COMMUNITY` (4242 unless set). Losing the secret locks every account;
   resetting one store without the others leaves an API that refuses to start
   or accounts that cannot log in. For a fresh environment, use a new directory
-  **and** remove the volume (`docker compose -f infra/compose.yaml down -v`),
+  **and** remove the volume (`docker compose -f tools/compose.yaml down -v`),
   or choose another project name than `digesta-kreivo-local` with `-p`.
 - **Sessions last 15 minutes** and end when the API restarts.
 - **The networks:** `edge` (gateway, API) and `backend` (API, PostgreSQL),
@@ -65,7 +65,7 @@ is more than about three weeks behind. The snapshot file must stay at
   `ADAPTER_POSTGRES_PASSWORD`, set `ADAPTER_DATABASE_URL` with the same
   password.
 
-`docker compose -f infra/compose.yaml down` stops the stack and keeps the
+`docker compose -f tools/compose.yaml down` stops the stack and keeps the
 volume and `data/chain`. `ps`, `logs --tail=100` and `exec gateway nginx -t`
 inspect it. Image tags are local development tags, not release digests.
 
@@ -79,7 +79,7 @@ recreate the API:
 
 ```sh
 export ALLOWED_ORIGINS=http://localhost:3000 WEBAUTHN_ORIGIN=http://localhost:3000
-docker compose -f infra/compose.yaml up -d --no-deps api
+docker compose -f tools/compose.yaml up -d --no-deps api
 ```
 
 `ALLOWED_ORIGINS` takes a comma-separated list; passkeys work only on the page
@@ -107,7 +107,7 @@ The display name is the password without ` 1234!`, for example `Worker 1`.
 Create or check them through the API once the stack is up:
 
 ```sh
-python3 scripts/seed-dev-users.py --base-url http://localhost:8088 \
+python3 tools/seed-dev-users.py --base-url http://localhost:8088 \
   --admin-password-file "$DIGESTA_LOCAL_DIR/secrets/bootstrap-admin-password"
 ```
 
@@ -169,7 +169,7 @@ Pushing a tag that matches `v*.*.*` runs
 
 1. **verify** runs the shared Verify workflow on the tagged commit, which must
    belong to `master`.
-2. **publish** builds the `api` target of `infra/backend.Dockerfile` and pushes
+2. **publish** builds the `api` target of `tools/Dockerfile` and pushes
    `ghcr.io/<repository-owner>/digesta-api`, only if verify passed. The
    workflow's `GITHUB_TOKEN` pushes it; a new package is private.
 

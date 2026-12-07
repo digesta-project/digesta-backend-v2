@@ -33,12 +33,12 @@ Debian/Ubuntu, the `postgresql` package's versioned `bin` directory), as a
 non-root user:
 
 ```sh
-bash scripts/install-dev-tools.sh
-bash scripts/verify.sh app
+bash tools/install-dev-tools.sh
+bash tools/verify.sh app
 ```
 
 This runs formatting, check, strict Clippy, the workspace tests, doctests and
-the build. `scripts/test_postgres.py` starts a disposable PostgreSQL for the
+the build. `tools/test_postgres.py` starts a disposable PostgreSQL for the
 tests; `TEST_ADAPTER_DATABASE_URL` can name an existing **test** database
 instead, where tests create their own schemas. When `/tmp` is in memory, keep
 `TMPDIR` and Cargo's target directory on disk.
@@ -52,7 +52,7 @@ the one its `verify.yml` names and checks its SHA-256:
 ```sh
 gh release download kreivo-snapshot-41144847 --pattern kreivo-41144847.snap
 export KREIVO_FORK_SNAPSHOT=$PWD/kreivo-41144847.snap
-bash scripts/verify.sh fork
+bash tools/verify.sh fork
 ```
 
 It brings a copy of the snapshot's clock to today with the `catch_up` example
@@ -70,7 +70,7 @@ To run only the scenarios:
 ```sh
 cargo build -p api --release --locked
 cargo test -p api --release --locked --no-run
-python3 scripts/poc-e2e.py --binaries target/release --kreivo-snapshot "$KREIVO_FORK_SNAPSHOT"
+python3 tools/e2e.py --binaries target/release --kreivo-snapshot "$KREIVO_FORK_SNAPSHOT"
 ```
 
 Replace the snapshot after a runtime upgrade of Kreivo, or when catching up
@@ -83,10 +83,10 @@ file name and digest in `verify.yml`, here and in
 ### Dependencies and containers
 
 ```sh
-bash scripts/install-dev-tools.sh --security
-bash scripts/verify.sh dependencies   # cargo deny and cargo audit
-bash scripts/verify.sh containers     # Compose and gateway checks, then the API image
-python3 infra/verify.py --config-only # Compose rendering only, no Docker daemon
+bash tools/install-dev-tools.sh --security
+bash tools/verify.sh dependencies   # cargo deny and cargo audit
+bash tools/verify.sh containers     # Compose and gateway checks, then the API image
+python3 tools/check_compose.py --config-only # Compose rendering only, no Docker daemon
 ```
 
 The container check needs a Docker daemon, reads no secrets and publishes

@@ -10937,6 +10937,15 @@
             "maxLength": 4000,
             "description": "Nonblank plain text, at most 4000 UTF-8 bytes, without NUL."
           },
+          "supportEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email",
+            "maxLength": 254,
+            "description": "Where users ask for help; null when the deployment names no address. At most 254 UTF-8 bytes; one @ with nonempty parts, no whitespace or control characters."
+          },
           "currency": {
             "$ref": "#/components/schemas/PlatformCurrency"
           },
@@ -10963,6 +10972,7 @@
           "tagline",
           "description",
           "sector",
+          "supportEmail",
           "currency",
           "projectTypes",
           "terminology"
@@ -10976,6 +10986,7 @@
             "tagline": "Decentralized Marketplace for Freelancers",
             "description": "Marketplace built around accountability for Web3 and software engineering teams.",
             "sector": "software",
+            "supportEmail": "support@digesta.com",
             "currency": {
               "symbol": "UNIT",
               "name": "Development payment asset",

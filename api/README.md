@@ -8,13 +8,14 @@ served here. See `crates/protocol/API.md` and `openapi.json`.
 
 ## Public platform profile
 
-`GET /api/platform` returns DAO branding, currency display metadata, project
-types and terminology before login. It uses the same Origin/CORS rules as
+`GET /api/platform` returns DAO branding, a support email, currency display
+metadata, project types and terminology before login. It uses the same Origin/CORS rules as
 other public routes. The bundled profile is software/Digesta; its `decimals: 0`
 matches current integer mock amounts. No balance, price or asset is converted.
 
 Set optional `PLATFORM_CONFIG_PATH` to a readable JSON file with the response
-shape to serve another profile. Use the bundled
+shape to serve another profile; `supportEmail` may be left out, and is then
+`null`. Use the bundled
 [example](src/platform/default.json) as a starting point. Mount the file
 read-only in the API container and set the variable to its container path.
 No rebuild is needed. Restart to apply changes; all replicas must use the same

@@ -15,17 +15,19 @@ A browser crosses the API's session, CSRF and CORS checks. The API signs each
 command with the account's session key, which the chain limits to
 `Contracts.call` and to a member's part in community governance:
 `CommunityReferenda.submit`, `CommunityReferenda.place_decision_deposit` and
-`Communities.vote`. A referendum's call runs as the community only if its
-members approve it. The chain verifies every device's credential, and the
+`Communities.vote`. A session opened with a passkey may call contracts
+only. The chain verifies every device's credential, and the
 contracts check permissions before they change state. The fork runs inside
 the API's process, with no network interface.
 
 The controls are: passwords become devices and are not stored; session keys
-are limited to contract calls and community votes, and end after 15 minutes or a restart; work is
+are limited to contract calls and community referenda, and end after 15 minutes or a restart; work is
 ordered per account and idempotent; sessions can be revoked; notifications go
 to their recipients only; and Compose keeps PostgreSQL on a private network.
 None of this makes a compromised host or API process harmless: the API holds
-every live session key. There is no live-chain execution, production TLS,
+every live session key. With one, it can submit a referendum whose call
+does anything the community's account may, including moving its funds, and
+vote for it; on Kreivo's default track one aye with no nay passes. There is no live-chain execution, production TLS,
 workload identity, verified backup regime or key-management design yet. The
 end-to-end scenarios check the API's log, responses and SSE for the secrets
 they generate.

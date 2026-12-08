@@ -319,22 +319,22 @@ impl Chain {
     /// The call a community referendum runs to have the community's account
     /// call `contract` with `input`, encoded for
     /// [`Chain::submit_referendum`]. `gas` and `deposit` limit the call as in
-    /// [`Chain::call_within`]; without `deposit` the community's account pays
-    /// whatever storage deposit the call needs.
+    /// [`Chain::call_within`]: the community's account locks no more than
+    /// `deposit` as storage deposit.
     pub async fn community_contract_call(
         &self,
         contract: AccountId32,
         input: Vec<u8>,
         gas: Weight,
-        deposit: Option<u128>,
+        deposit: u128,
     ) -> Result<Vec<u8>> {
         self.run(async move |state| state.community_contract_call(contract, &input, gas, deposit))
             .await
     }
 
     /// Submit a referendum on the track of `community`, whose `proposal` (an
-    /// encoded call) runs as the community once approved. Any member may
-    /// submit; [`Receipt::referendum`] reads its index. It waits until a
+    /// encoded call of at most 128 bytes) runs as the community once approved.
+    /// Any member may submit; [`Receipt::referendum`] reads its index. It waits until a
     /// decision deposit is placed with [`Chain::place_decision_deposit`].
     pub async fn submit_referendum(
         &self,

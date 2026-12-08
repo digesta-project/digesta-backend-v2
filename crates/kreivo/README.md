@@ -45,7 +45,8 @@ A live image must not enable `fork`.
   so that a device can sign elsewhere.
 - **Passkeys.** `passkey_addition_request` adds a WebAuthn device with a
   filter, authorized by a key device; `passkey_session_request` and
-  `open_passkey_session` open a session with the passkey's assertion. The chain verifies every signature: a successful
+  `open_passkey_session` open a session with the passkey's assertion,
+  limited to `Contracts.call`. The chain verifies every signature: a successful
   receipt is the proof. A session lasts 150 relay chain blocks, 15 minutes on
   Kreivo; afterwards the chain rejects what its key signs, as it does a key
   that never had a session.
@@ -69,6 +70,9 @@ A `Receipt` is returned for a failed dispatch too, since its fee was paid. An
 - A request that times out is not cancelled and may still complete. There is no
   recovery of a submission interrupted by a restart yet.
 - Nothing follows finalized blocks for notifications yet.
+- `vote` names a membership, as the pinned runtime's `Communities.vote` does;
+  newer pallet-communities versions drop that argument.
+- `Mock::memberships` reads a fork's storage; live Kreivo has no such read yet.
 - A saved fork holds its head and state only. Save it when the process stops;
   a crash loses the blocks since the last save.
 - A fork builds every block as the first of a core, so it accepts

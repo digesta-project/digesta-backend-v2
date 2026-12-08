@@ -261,7 +261,10 @@ impl State {
             .await
     }
 
-    /// Like [`State::session_request`], for the passkey `device`.
+    /// Like [`State::session_request`], for the passkey `device`. The session
+    /// may call contracts only: a passkey added before sessions could vote
+    /// may not open a wider one, and the chain refuses a session wider than
+    /// its device.
     pub(crate) async fn passkey_session_request(
         &mut self,
         user: UserId,
@@ -272,7 +275,7 @@ impl State {
             self.sube.metadata(),
             &self.pass,
             session.into_bytes(),
-            &self.session_filter()?,
+            &DeviceFilter::calls(self.sube.metadata(), [SESSION_CALL])?,
             None,
         )?;
         self.device_request(WEBAUTHN, user, device, session, call)
@@ -309,7 +312,10 @@ impl State {
         );
         let device = AccountId32::from_bytes(attestation.device_id.0);
         let open_session = format!("{}/{}", self.pass.pallet, self.pass.add_session_key.name);
-        let filter = DeviceFilter::calls(self.sube.metadata(), [SESSION_CALL, &open_session])?;
+        let filter = DeviceFilter::calls(
+            self.sube.metadata(),
+            SESSION_CALLS.into_iter().chain([open_session.as_str()]),
+        )?;
         let add = pass::workflow::prepare_add_device(
             self.sube.metadata(),
             &self.pass,

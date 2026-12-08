@@ -7,8 +7,10 @@
   `CommunityReferenda.place_decision_deposit`, `Communities.vote`), so that
   members decide disputes by referendum (#88). The chain client has
   `submit_referendum`, `place_decision_deposit`, `vote` and
-  `community_contract_call`. Sessions opened before an upgrade keep their
-  old limits until they end.
+  `community_contract_call`. A session opened with a passkey still calls
+  contracts only: the chain refuses a session wider than the passkey that
+  opens it, and passkeys added before this change are narrower. Passkeys
+  added from now on allow the wider session.
 - `GET /api/platform` has `supportEmail`, where users ask for help:
   `support@digesta.com` in the bundled profile, and `null` when a profile in
   `PLATFORM_CONFIG_PATH` leaves it out. A profile file without it still loads;

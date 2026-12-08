@@ -5,10 +5,13 @@ use protocol::AccountId32;
 use sube::Text;
 
 use crate::contracts::hex0x;
-use crate::{Authority, Receipt, Result, Weight, worker::State};
+use crate::{Authority, Error, Receipt, Result, Weight, worker::State};
+
+/// The largest proposal Kreivo keeps inline, without a preimage.
+const MAX_INLINE_PROPOSAL: usize = 128;
 
 /// How many blocks after its approval a referendum's call runs: the least
-/// Kreivo's community tracks allow.
+/// Kreivo's default community track allows.
 const ENACTMENT_AFTER: u32 = 1;
 
 impl State {
@@ -20,15 +23,11 @@ impl State {
         contract: AccountId32,
         input: &[u8],
         gas: Weight,
-        deposit: Option<u128>,
+        deposit: u128,
     ) -> Result<Vec<u8>> {
-        let deposit = deposit.map_or_else(
-            || "Option::None".into(),
-            |limit| format!("Option::Some({limit})"),
-        );
         let body = format!(
             "(call:RuntimeCall::Contracts(Call::call(dest:MultiAddress::Id({contract});value:0;\
-             gas_limit:(ref_time:{};proof_size:{});storage_deposit_limit:{deposit};data:{})))",
+             gas_limit:(ref_time:{};proof_size:{});storage_deposit_limit:Option::Some({deposit});data:{})))",
             gas.ref_time,
             gas.proof_size,
             hex0x(input),
@@ -45,6 +44,12 @@ impl State {
         community: u16,
         proposal: &[u8],
     ) -> Result<Receipt> {
+        if proposal.len() > MAX_INLINE_PROPOSAL {
+            return Err(Error::Invalid(format!(
+                "a proposal of {} bytes is over the {MAX_INLINE_PROPOSAL} Kreivo keeps inline",
+                proposal.len()
+            )));
+        }
         let body = format!(
             "(proposal_origin:OriginCaller::Communities((community_id:{community};subset:Option::None));\
              proposal:Bounded::Inline({});enactment_moment:DispatchTime::After({ENACTMENT_AFTER}))",

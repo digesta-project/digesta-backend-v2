@@ -1030,7 +1030,12 @@ async fn members_decide_by_referendum_what_the_community_account_calls() -> Outc
     };
     let proposal = world
         .chain
-        .community_contract_call(world.dao, input, run.gas_required.with_margin(), None)
+        .community_contract_call(
+            world.dao,
+            input,
+            run.gas_required.with_margin(),
+            run.storage_deposit,
+        )
         .await?;
     // Kreivo keeps a proposal of up to 128 bytes inline, with no preimage.
     assert!(proposal.len() <= 128, "{} bytes", proposal.len());
@@ -1051,7 +1056,7 @@ async fn members_decide_by_referendum_what_the_community_account_calls() -> Outc
     // Both vote aye with their session keys, each naming their membership.
     for (voter, member) in [(as_alice, alice), (as_bob, bob)] {
         let membership = *mock
-            .memberships(member)
+            .memberships(member, COMMUNITY)
             .await?
             .first()
             .ok_or("not a member")?;

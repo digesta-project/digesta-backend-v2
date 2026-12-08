@@ -24,7 +24,7 @@ The API owns identity, content, task progress and notifications in PostgreSQL.
 The contracts own enforceable facts: permissions, exact money, capacity,
 lifecycle, task IDs and assignees. Users are pallet-pass accounts; the API
 keeps a session key per account, in memory, limited to contract calls and
-to community votes.
+to community referenda.
 
 ## What works
 

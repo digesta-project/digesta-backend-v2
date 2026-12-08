@@ -185,12 +185,13 @@ impl Mock<'_> {
             .await
     }
 
-    /// The community memberships `account` holds at the head: the items of
-    /// `CommunityMemberships` it owns, which [`Chain::vote`] names.
-    pub async fn memberships(&self, account: AccountId32) -> Result<Vec<u32>> {
+    /// The memberships of `community` that `account` holds at the head: the
+    /// items of the community's collection in `CommunityMemberships` it owns,
+    /// which [`Chain::vote`] names.
+    pub async fn memberships(&self, account: AccountId32, community: u16) -> Result<Vec<u32>> {
         let pallet = "CommunityMemberships";
         let item = "Account";
-        let map_keys = [hex0x(account.as_bytes())];
+        let map_keys = [hex0x(account.as_bytes()), community.to_string()];
         self.0
             .run(async move |state| {
                 let fork = state.fork()?;

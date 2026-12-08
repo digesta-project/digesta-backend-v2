@@ -463,14 +463,13 @@ impl State {
     /// not fit beside it, and the fork would build the same block for every
     /// retry. Built empty, the next block has room.
     pub(crate) fn make_room(&self, error: &Error) -> bool {
-        // The fork reports a block's refusal in words only, with no validity.
-        let Error::Rejected { reason, .. } = error else {
+        let Ok(fork) = self.fork() else {
             return false;
         };
-        if reason != "Invalid::ExhaustsResources" {
+        if !too_heavy_for_its_block(error) {
             return false;
         }
-        match self.fork().and_then(|fork| Self::seal(&fork)) {
+        match Self::seal(&fork) {
             Ok(()) => true,
             Err(error) => {
                 tracing::warn!(%error, "the fork could not build an empty block");
@@ -714,5 +713,31 @@ impl State {
 
     fn save(&self, path: &std::path::Path) -> Result<()> {
         Ok(self.fork()?.borrow().snapshot().save(path)?)
+    }
+}
+
+/// Whether a block refused the transaction for lack of room: the fork words
+/// that refusal, with no validity, as `Invalid::ExhaustsResources`. A refusal
+/// at validation is worded "invalid transaction: ..." and does not count.
+fn too_heavy_for_its_block(error: &Error) -> bool {
+    matches!(error, Error::Rejected { reason, .. } if reason.starts_with("Invalid::ExhaustsResources"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_block_without_room_makes_room() {
+        let rejected = |reason: &str| Error::rejected(reason.to_owned());
+        assert!(too_heavy_for_its_block(&rejected(
+            "Invalid::ExhaustsResources"
+        )));
+        assert!(!too_heavy_for_its_block(&rejected(
+            "invalid transaction: Invalid::ExhaustsResources"
+        )));
+        assert!(!too_heavy_for_its_block(&rejected(
+            "Invalid::Payment (0x0001)"
+        )));
     }
 }

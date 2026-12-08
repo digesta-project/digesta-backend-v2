@@ -14,6 +14,11 @@ use tokio::sync::{mpsc, oneshot};
 use crate::contracts::hex0x;
 use crate::{Authority, Block, Error, Event, Info, Key, Receipt, Result, Weight};
 
+/// How many times a fork tries a transaction again after building an empty
+/// block to make room for it.
+#[cfg(feature = "fork")]
+const FORK_RETRIES: u32 = 3;
+
 /// A request for the chain thread: it borrows the state while it runs.
 pub(crate) type Job =
     Box<dyn for<'a> FnOnce(&'a mut State) -> Pin<Box<dyn Future<Output = ()> + 'a>> + Send>;
@@ -151,19 +156,30 @@ impl State {
     }
 
     /// Submit a signed transaction and wait for its block to be finalized.
+    ///
+    /// On a fork, a transaction dropped as too heavy for its block is tried
+    /// again after an empty block, a few times: see [`State::make_room`].
     pub(crate) async fn submit_built(&mut self, extrinsic: &EncodedExtrinsic) -> Result<Receipt> {
-        let submitted = self
-            .sube
-            .submit_transaction(extrinsic, WaitFor::Finalized)
-            .await;
-        match submitted {
-            Ok(receipt) => Self::receipt(receipt),
-            Err(error) => {
-                let error = Error::from(error);
-                #[cfg(feature = "fork")]
+        #[cfg(feature = "fork")]
+        let mut retries = FORK_RETRIES;
+        loop {
+            let submitted = self
+                .sube
+                .submit_transaction(extrinsic, WaitFor::Finalized)
+                .await;
+            let error = match submitted {
+                Ok(receipt) => return Self::receipt(receipt),
+                Err(error) => Error::from(error),
+            };
+            #[cfg(feature = "fork")]
+            {
                 self.note_dropped(extrinsic, &error);
-                Err(error)
+                if retries > 0 && self.make_room(&error) {
+                    retries -= 1;
+                    continue;
+                }
             }
+            return Err(error);
         }
     }
 

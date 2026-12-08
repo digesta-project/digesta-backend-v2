@@ -454,6 +454,31 @@ impl State {
         Ok(())
     }
 
+    /// Make room for a transaction the fork dropped as too heavy for its
+    /// block: build that block without it. Returns whether it did, so that the
+    /// transaction can be tried again.
+    ///
+    /// A block that changes the collators' session, or in which the scheduler
+    /// still serves agendas, carries much mandatory weight. A transaction may
+    /// not fit beside it, and the fork would build the same block for every
+    /// retry. Built empty, the next block has room.
+    pub(crate) fn make_room(&self, error: &Error) -> bool {
+        // The fork reports a block's refusal in words only, with no validity.
+        let Error::Rejected { reason, .. } = error else {
+            return false;
+        };
+        if reason != "Invalid::ExhaustsResources" {
+            return false;
+        }
+        match self.fork().and_then(|fork| Self::seal(&fork)) {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::warn!(%error, "the fork could not build an empty block");
+                false
+            }
+        }
+    }
+
     fn endow(&self, account: AccountId32, free: u128) -> Result<()> {
         self.dev()?
             .endow(account.as_bytes(), free)

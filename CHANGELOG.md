@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A fork no longer stops accepting transactions at a heavy block, such as
+  Kreivo's session change at #41175000, which the pinned snapshot reaches when
+  caught up to December 2026. When it drops a transaction as
+  `ExhaustsResources`, it builds the block empty and tries the transaction
+  again, up to three times.
 - `GET /api/platform` has `supportEmail`, where users ask for help:
   `support@digesta.com` in the bundled profile, and `null` when a profile in
   `PLATFORM_CONFIG_PATH` leaves it out. A profile file without it still loads;

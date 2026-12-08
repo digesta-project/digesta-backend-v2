@@ -68,6 +68,11 @@ A `Receipt` is returned for a failed dispatch too, since its fee was paid. An
 - A fork's clock moves one relay block, six seconds, with every block it
   builds. A burst of transactions leaves it ahead of the wall clock, and a
   session's 150 relay blocks pass in 150 blocks: hence `keep_session`.
+- A block that changes the collators' session, while the scheduler still
+  serves agendas, has little room for transactions. A fork builds it empty
+  when it drops a transaction as too heavy, and tries the transaction again,
+  up to three times; otherwise it would build that block again for every
+  retry and accept nothing.
 
 ## Verification
 

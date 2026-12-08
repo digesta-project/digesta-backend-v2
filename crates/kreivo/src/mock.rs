@@ -185,6 +185,41 @@ impl Mock<'_> {
             .await
     }
 
+    /// The memberships of `community` that `account` holds at the head: the
+    /// items of the community's collection in `CommunityMemberships` it owns,
+    /// which [`Chain::vote`] names.
+    pub async fn memberships(&self, account: AccountId32, community: u16) -> Result<Vec<u32>> {
+        let pallet = "CommunityMemberships";
+        let item = "Account";
+        let map_keys = [hex0x(account.as_bytes()), community.to_string()];
+        self.0
+            .run(async move |state| {
+                let fork = state.fork()?;
+                let metadata = state.sube.metadata();
+                let entry = metadata
+                    .pallet_by_name(pallet)
+                    .ok_or_else(|| Error::Decode(format!("no {pallet} pallet")))?;
+                let prefix =
+                    StorageKey::build_with_registry(&metadata.registry, entry, item, &map_keys)?
+                        .key();
+                let fork = fork.borrow();
+                let view = fork
+                    .view(fork.head_index())
+                    .ok_or_else(|| Error::Decode("no head".into()))?;
+                // `(owner, collection, item)`, each `Blake2_128Concat`: the
+                // item, a `u32`, ends the key.
+                view.keys_with_prefix(None, &prefix)
+                    .into_iter()
+                    .map(|key| {
+                        key.last_chunk::<4>()
+                            .map(|item| u32::from_le_bytes(*item))
+                            .ok_or_else(|| Error::Decode("a membership key is too short".into()))
+                    })
+                    .collect()
+            })
+            .await
+    }
+
     /// The native balance `account` can spend.
     pub async fn free_balance(&self, account: AccountId32) -> Result<u128> {
         self.0

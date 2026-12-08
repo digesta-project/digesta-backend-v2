@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- A session key may also submit a community referendum, place its decision
+  deposit and vote (`CommunityReferenda.submit`,
+  `CommunityReferenda.place_decision_deposit`, `Communities.vote`), so that
+  members decide disputes by referendum (#88). The chain client has
+  `submit_referendum`, `place_decision_deposit`, `vote` and
+  `community_contract_call`. A session opened with a passkey still calls
+  contracts only: the chain refuses a session wider than the passkey that
+  opens it, and passkeys added before this change are narrower. Passkeys
+  added from now on allow the wider session.
 - A fork no longer stops accepting transactions at a heavy block, such as
   Kreivo's session change at #41175000, which the pinned snapshot reaches when
   caught up to December 2026. When it drops a transaction as

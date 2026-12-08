@@ -225,15 +225,24 @@ impl State {
         deposit: Option<u128>,
     ) -> Result<Receipt> {
         let call = self.contracts_call(contract, input, gas, deposit)?;
+        self.submit_with(&call, authority).await
+    }
+
+    /// Like [`State::submit`], signed as `authority`.
+    pub(crate) async fn submit_with(
+        &mut self,
+        call: &PreparedCall,
+        authority: &Authority,
+    ) -> Result<Receipt> {
         match authority {
-            Authority::Key(key) => self.submit(&call, &key.signer()).await,
+            Authority::Key(key) => self.submit(call, &key.signer()).await,
             Authority::Session { account, key } => {
                 let session = SessionAuthorizer::new(
                     Account(account.into_bytes()),
                     key.signer(),
                     self.session_filter()?,
                 )?;
-                self.submit(&call, &session).await
+                self.submit(call, &session).await
             }
         }
     }

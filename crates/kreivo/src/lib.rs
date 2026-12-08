@@ -17,6 +17,7 @@
 compile_error!("enable the `live` feature, the `fork` feature, or both");
 
 mod contracts;
+mod governance;
 mod identity;
 #[cfg(feature = "fork")]
 mod mock;
@@ -313,6 +314,64 @@ impl Chain {
                 .await
         })
         .await
+    }
+
+    /// The call a community referendum runs to have the community's account
+    /// call `contract` with `input`, encoded for
+    /// [`Chain::submit_referendum`]. `gas` and `deposit` limit the call as in
+    /// [`Chain::call_within`]: the community's account locks no more than
+    /// `deposit` as storage deposit.
+    pub async fn community_contract_call(
+        &self,
+        contract: AccountId32,
+        input: Vec<u8>,
+        gas: Weight,
+        deposit: u128,
+    ) -> Result<Vec<u8>> {
+        self.run(async move |state| state.community_contract_call(contract, &input, gas, deposit))
+            .await
+    }
+
+    /// Submit a referendum on the track of `community`, whose `proposal` (an
+    /// encoded call of at most 128 bytes) runs as the community once approved.
+    /// Any member may submit; [`Receipt::referendum`] reads its index. It waits until a
+    /// decision deposit is placed with [`Chain::place_decision_deposit`].
+    pub async fn submit_referendum(
+        &self,
+        authority: Authority,
+        community: u16,
+        proposal: Vec<u8>,
+    ) -> Result<Receipt> {
+        self.run(async move |state| {
+            state
+                .submit_referendum(&authority, community, &proposal)
+                .await
+        })
+        .await
+    }
+
+    /// Place the decision deposit of `referendum`, so that it starts deciding
+    /// after its track's preparation period. Any account may.
+    pub async fn place_decision_deposit(
+        &self,
+        authority: Authority,
+        referendum: u32,
+    ) -> Result<Receipt> {
+        self.run(async move |state| state.place_decision_deposit(&authority, referendum).await)
+            .await
+    }
+
+    /// Vote aye or nay on `referendum` as the member holding `membership`. A
+    /// second vote replaces the first.
+    pub async fn vote(
+        &self,
+        authority: Authority,
+        membership: u32,
+        referendum: u32,
+        aye: bool,
+    ) -> Result<Receipt> {
+        self.run(async move |state| state.vote(&authority, membership, referendum, aye).await)
+            .await
     }
 
     /// Move native balance from `from`, keeping its account alive.

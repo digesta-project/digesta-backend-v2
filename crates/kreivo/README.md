@@ -39,7 +39,8 @@ A live image must not enable `fork`.
 - **Pass accounts.** `enrollment` and `register` create a pass account for a
   key device, and `register_funded` also funds it in the same transaction;
   `session_request` and `open_session` let that device authorize a session
-  key limited to `Contracts.call`; `replacement_request` swaps a device for
+  key limited to `Contracts.call` and community governance (below);
+  `replacement_request` swaps a device for
   another in one batch, and `removal_request` removes one. Each is two steps,
   so that a device can sign elsewhere.
 - **Passkeys.** `passkey_addition_request` adds a WebAuthn device with a
@@ -48,6 +49,13 @@ A live image must not enable `fork`.
   receipt is the proof. A session lasts 150 relay chain blocks, 15 minutes on
   Kreivo; afterwards the chain rejects what its key signs, as it does a key
   that never had a session.
+- **Community governance.** `submit_referendum` submits a referendum on a
+  community's track whose call runs as the community, such as
+  `community_contract_call`, which has the community's account call a
+  contract. `place_decision_deposit` lets it start deciding, and `vote` votes
+  as the member holding a membership; on a fork, `Mock::memberships` lists
+  them. Any member may do each with a session key. A proposal is kept inline,
+  so it must encode to 128 bytes or fewer.
 - **Authority.** A transaction is authorized by a `Key` this process holds, the
   operator's, or by a session key acting for a pass account, which stays the
   contract's caller and pays.

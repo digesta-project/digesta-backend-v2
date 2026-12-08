@@ -108,6 +108,15 @@ fn returned<T: Decode>(run: &DryRun) -> Outcome<T> {
         .map_err(|code| format!("language error {code}"))?)
 }
 
+/// Whether an ink! message that returns `Result<T, E>` returned `Ok`.
+fn run_ok(run: &DryRun) -> Outcome<bool> {
+    let value = run.outcome.as_ref().map_err(Clone::clone)?;
+    match value.data.as_slice() {
+        [0, result, ..] => Ok(*result == 0),
+        data => Err(format!("language error: {data:?}").into()),
+    }
+}
+
 fn succeeded(receipt: &Receipt) -> Outcome {
     match &receipt.failure {
         None => Ok(()),
@@ -928,4 +937,140 @@ async fn a_saved_fork_resumes_with_its_state() -> Outcome {
 async fn a_missing_snapshot_fails_to_connect() {
     let connected = Chain::connect("fork:/nonexistent/kreivo.snap").await;
     assert!(matches!(connected, Err(kreivo::Error::Unavailable(_))));
+}
+
+/// A community on Kreivo's default track, with funds and `members`.
+async fn governed_community(world: &World, id: u16, members: &[AccountId32]) -> Outcome {
+    let mock = world.chain.mock();
+    let community = community_account(id);
+    let first = members.first().ok_or("a community needs a member")?;
+    mock.dispatch(
+        Origin::Root,
+        "communitiesManager/register".into(),
+        format!(
+            "(community_id:{id};name:0x54;first_admin:MultiAddress::Id({first});\
+             maybe_decision_method:Option::None;maybe_track_info:Option::None)"
+        ),
+    )
+    .await?;
+    mock.dispatch(
+        Origin::Root,
+        "balances/force_set_balance".into(),
+        format!(
+            "(who:MultiAddress::Id({community});new_free:{})",
+            1_000 * UNIT
+        ),
+    )
+    .await?;
+    mock.dispatch(
+        Origin::Signed(community),
+        "communitiesManager/issue_memberships".into(),
+        format!("(amount:{})", members.len()),
+    )
+    .await?;
+    for member in members {
+        mock.dispatch(
+            Origin::Signed(community),
+            "communities/add_member".into(),
+            format!("(who:MultiAddress::Id({member}))"),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "needs KREIVO_FORK_SNAPSHOT"]
+async fn members_decide_by_referendum_what_the_community_account_calls() -> Outcome {
+    const COMMUNITY: u16 = 4300;
+    let world = world().await?;
+    let mock = world.chain.mock();
+    let (alice_device, bob_device) = (Device::new(7)?, Device::new(8)?);
+    let alice = enroll(&world, "alice", &alice_device).await?;
+    let bob = enroll(&world, "bob", &bob_device).await?;
+    let community = community_account(COMMUNITY);
+
+    governed_community(&world, COMMUNITY, &[alice, bob]).await?;
+    let as_alice = login(&world, "alice", &alice_device, 9).await?;
+    let as_bob = login(&world, "bob", &bob_device, 10).await?;
+
+    // The Dao takes deposits once its payment asset and accounting are set.
+    mock.create_asset(world.operator.account()).await?;
+    succeeded(
+        &world
+            .chain
+            .mint(world.operator.clone(), world.dao, 1_000_000)
+            .await?,
+    )?;
+    transact(
+        &world.chain,
+        Authority::Key(world.operator.clone()),
+        world.operator.account(),
+        world.dao,
+        message("configure_accounting", false),
+    )
+    .await?;
+    // The proposal: the community's account asks the Dao for a deposit.
+    let input = message("create_deposit", (5_u64, [3_u8; 32]));
+    let run = world
+        .chain
+        .dry_run(community, world.dao, input.clone())
+        .await?;
+    // `Effect { kind, entity_id, .. }`: the deposit's ID.
+    let (_, deposit): (u8, Option<[u8; 16]>) =
+        returned::<Result<_, u8>>(&run)?.map_err(|code| format!("refused: {code}"))?;
+    let deposit = deposit.ok_or("no deposit ID")?;
+    let exists = async || -> Outcome<bool> {
+        let read = world
+            .chain
+            .dry_run(community, world.dao, message("deposit", deposit))
+            .await?;
+        // `Result<Deposit, Error>`: whether the Dao has it.
+        run_ok(&read)
+    };
+    let proposal = world
+        .chain
+        .community_contract_call(world.dao, input, run.gas_required.with_margin(), None)
+        .await?;
+    // Kreivo keeps a proposal of up to 128 bytes inline, with no preimage.
+    assert!(proposal.len() <= 128, "{} bytes", proposal.len());
+
+    // Alice's session key submits it and starts its vote.
+    let submitted = world
+        .chain
+        .submit_referendum(as_alice.clone(), COMMUNITY, proposal)
+        .await?;
+    succeeded(&submitted)?;
+    let referendum = submitted.referendum().ok_or("no referendum index")?;
+    succeeded(
+        &world
+            .chain
+            .place_decision_deposit(as_alice.clone(), referendum)
+            .await?,
+    )?;
+    // Both vote aye with their session keys, each naming their membership.
+    for (voter, member) in [(as_alice, alice), (as_bob, bob)] {
+        let membership = *mock
+            .memberships(member)
+            .await?
+            .first()
+            .ok_or("not a member")?;
+        succeeded(
+            &world
+                .chain
+                .vote(voter, membership, referendum, true)
+                .await?,
+        )?;
+    }
+    assert!(!exists().await?);
+
+    // The fork's clock moves only with the blocks it builds: build them
+    // until the referendum passes and its call runs.
+    for _ in 0..20 {
+        if exists().await? {
+            return Ok(());
+        }
+        mock.advance(2).await?;
+    }
+    Err("the referendum's call did not run".into())
 }

@@ -24,6 +24,14 @@ const WEBAUTHN: &str = pass::webauthn::VARIANT;
 const REQUEST_BLOCKS: u64 = 512;
 /// The only call a session key may make.
 const SESSION_CALL: &str = "Contracts/call";
+/// What a session key may call: contracts, and the community governance a
+/// member takes part in (submitting a referendum, starting its vote, voting).
+const SESSION_CALLS: [&str; 4] = [
+    SESSION_CALL,
+    "CommunityReferenda/submit",
+    "CommunityReferenda/place_decision_deposit",
+    "Communities/vote",
+];
 
 /// A pallet-pass user: the hash of their normalized username.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -231,9 +239,9 @@ impl State {
         )?)
     }
 
-    /// What a session key may call: contracts, and nothing else.
+    /// What a session key may call: [`SESSION_CALLS`].
     pub(crate) fn session_filter(&self) -> Result<DeviceFilter> {
-        Ok(DeviceFilter::calls(self.sube.metadata(), [SESSION_CALL])?)
+        Ok(DeviceFilter::calls(self.sube.metadata(), SESSION_CALLS)?)
     }
 
     pub(crate) async fn session_request(

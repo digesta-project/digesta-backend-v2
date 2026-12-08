@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A session key may also submit a community referendum, place its decision
+  deposit and vote (`CommunityReferenda.submit`,
+  `CommunityReferenda.place_decision_deposit`, `Communities.vote`), so that
+  members decide disputes by referendum (#88). The chain client has
+  `submit_referendum`, `place_decision_deposit`, `vote` and
+  `community_contract_call`. Sessions opened before an upgrade keep their
+  old limits until they end.
 - `GET /api/platform` has `supportEmail`, where users ask for help:
   `support@digesta.com` in the bundled profile, and `null` when a profile in
   `PLATFORM_CONFIG_PATH` leaves it out. A profile file without it still loads;

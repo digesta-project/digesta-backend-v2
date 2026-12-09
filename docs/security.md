@@ -25,13 +25,16 @@ are limited to contract calls and community referenda, and end after 15 minutes 
 ordered per account and idempotent; sessions can be revoked; notifications go
 to their recipients only; and Compose keeps PostgreSQL on a private network.
 The bootstrap administrator's commands run as the Dao's operator, which
-decides disputes until the operator names a governance account: it can split a
+decides disputes until the Dao has a governance account, which on a fork with
+`KREIVO_COMMUNITY` is the community's from the first start: it can split a
 disputed milestone's escrow between the payees and the client, but the
 contracts refuse it as the decider of a project that pays it or whose client it
 is. None of this makes a compromised host or API process harmless: the API holds
 every live session key. With one, it can submit a referendum whose call
 does anything the community's account may, including moving its funds, and
-vote for it; on Kreivo's default track one aye with no nay passes. There is no live-chain execution, production TLS,
+vote for it. On the fork's community track a referendum passes with half the
+members voting aye at first, and with 1 % of them by the end of its decision
+period. There is no live-chain execution, production TLS,
 workload identity, verified backup regime or key-management design yet. The
 end-to-end scenarios check the API's log, responses and SSE for the secrets
 they generate.

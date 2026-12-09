@@ -59,6 +59,7 @@ async fn provider_from(
             mock_funding: true,
             operator_user: OPERATOR.into(),
             community: None,
+            track: chain_provider::Track::default(),
         },
         Some(&operator),
     )
@@ -96,6 +97,7 @@ async fn provider_in(data_dir: PathBuf, community: Option<u16>) -> Outcome<Provi
             mock_funding: true,
             operator_user: OPERATOR.into(),
             community,
+            track: chain_provider::Track::default(),
         },
         Some(&key(1)?),
     )
@@ -596,6 +598,22 @@ async fn in_a_community_the_pool_pays_the_fees() -> Outcome {
         )
         .await?;
         assert_eq!(registered.outcome, ExecutionOutcome::Success);
+        // The community's account decides disputes once it is governance.
+        let decider = provider.dispute_resolver().await?;
+        if community.is_some() {
+            assert_ne!(
+                decider,
+                provider.operator(),
+                "the operator still decides disputes"
+            );
+            assert_eq!(
+                &decider.as_bytes()[..12],
+                b"modlkv/cmtys",
+                "not a community's account"
+            );
+        } else {
+            assert_eq!(decider, provider.operator());
+        }
         let before = provider.balance(alice).await?;
         let set = command(&provider, alice, 2, calendar()).await?;
         assert_eq!(set.outcome, ExecutionOutcome::Success);

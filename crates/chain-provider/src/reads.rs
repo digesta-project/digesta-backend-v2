@@ -115,6 +115,26 @@ pub(crate) fn skill_requests(
         .filter(|request| origin == root || request.requester == origin)
         .collect())
 }
+/// The account that decides the Dao's disputes: its governance, or its
+/// operator while it has none.
+pub(crate) fn dispute_resolver(
+    reader: &mut kreivo::Reader<'_>,
+    state: &State,
+) -> Result<AccountId32> {
+    use parity_scale_codec::DecodeAll;
+    let value = reader.query(
+        state.shell.info.root_account,
+        state.dao,
+        &kreivo::message("dispute_resolver", ()),
+    )?;
+    if value.reverted {
+        return Err(Error::InvalidState);
+    }
+    // An ink message returns `Result<T, LangError>`.
+    std::result::Result::<AccountId32, u8>::decode_all(&mut &value.data[..])
+        .map_err(|_| Error::InvalidState)?
+        .map_err(|_| Error::InvalidState)
+}
 pub(crate) fn dispute(
     reader: &mut kreivo::Reader<'_>,
     state: &State,

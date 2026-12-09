@@ -45,6 +45,8 @@ services:
       KREIVO_CONTRACTS_DIR: /app/bundles
       DERIVATION_SECRET_FILE: /run/secrets/derivation-secret
       KREIVO_COMMUNITY: ${KREIVO_COMMUNITY:-4242}
+      # Empty: the default referendum track (api/README.md).
+      KREIVO_COMMUNITY_TRACK: ${KREIVO_COMMUNITY_TRACK:-}
       BOOTSTRAP_ADMIN_USERNAME: admin
       BOOTSTRAP_ADMIN_PASSWORD_FILE: /run/secrets/bootstrap-admin-password
       # A frontend's development server, on Vite's default port.

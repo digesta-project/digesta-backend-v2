@@ -49,7 +49,8 @@ to community referenda.
   external payments. Deposits and withdrawals are simulated with operator
   confirmation.
 - Refunds when a project is cancelled.
-- Disputes decided by a community referendum (#88): the operator decides them.
+- Claims and votes on a dispute (#88). With `KREIVO_COMMUNITY` the community's
+  account decides disputes, so the operator can no longer decide them.
 - Per-milestone delivery dates or extensions; target dates are advisory.
 - Password reset: pallet-pass has no recovery call, and the API keeps no seed.
 - DAO governance, tenant isolation, and a production deployment, recovery or

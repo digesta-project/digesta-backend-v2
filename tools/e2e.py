@@ -414,6 +414,18 @@ def exercise_dispute(base, admin_password, _api):
                 "a refused decision closed the dispute")
         decide_by_referendum(anonymous, client, coordinator, worker, dispute_id, project_path)
         return
+    # Without governance a claim is a request the operator sees; a party's
+    # newer request replaces its older one.
+    claims = f"/api/disputes/{dispute_id}/claims"
+    worker.request("POST", claims, {"workerPercent": 100}, 403)
+    client.command("POST", claims, {"workerPercent": 20})
+    coordinator.command("POST", claims, {"workerPercent": 60})
+    client.command("POST", claims, {"workerPercent": 30})
+    case = anonymous.request("GET", f"/api/disputes/{dispute_id}")["dispute"]
+    require(case["decider"] == "Operator"
+            and [(c["workerPercent"], c["status"], c["referendum"]) for c in case["claims"]]
+            == [(30, "Requested", None), (60, "Requested", None), (20, "Closed", None)],
+            f"the requests stand as {case['claims']}")
     # The operator decides while the Dao has no governance: 37 % of the
     # coordinator's fee of 100 and the worker's budget of 900, and the rest of
     # the milestone's 1000 back to the client, who paid 2000 for both.
@@ -428,6 +440,11 @@ def exercise_dispute(base, admin_password, _api):
             "a party decided the dispute")
     require(case["milestone"]["status"] == "Resolved" and not case["milestone"]["frozen"],
             "the milestone stayed disputed")
+    deadline = time.monotonic() + 60
+    while any(claim["status"] != "Closed" for claim in case["dispute"]["claims"]):
+        require(time.monotonic() < deadline, "the decision left requests open")
+        time.sleep(3)
+        case = anonymous.request("GET", f"/api/disputes/{dispute_id}")
     project = client.request("GET", project_path)
     second = project["proposals"][0]["milestones"][1]
     require(project["activeDisputeId"] is None and not project["completed"]
@@ -459,8 +476,11 @@ def exercise_dispute(base, admin_password, _api):
                    {"evidence": reference})
     reopened = client.command("POST", "/api/disputes", {
         "projectId": project_id, "milestoneId": second["milestoneId"],
-        "rejectedSubmissionId": second_submission, "reason": "Second dispute"})
+        "rejectedSubmissionId": second_submission, "reason": "Second dispute", "workerPercent": 0})
     second_dispute = reopened["receipt"]["createdEntityId"]
+    opening_claims = anonymous.request("GET", f"/api/disputes/{second_dispute}")["dispute"]["claims"]
+    require([(c["workerPercent"], c["status"]) for c in opening_claims] == [(0, "Requested")],
+            f"the opening's claim stands as {opening_claims}")
     admin.command("POST", f"/api/admin/disputes/{second_dispute}/resolution", {"workerPercent": 100})
     balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in (client, coordinator, worker)]
     require(balances == [8630, 137, 1233] and sum(balances) == 10000, f"the second split paid {balances}")

@@ -248,7 +248,9 @@ Only while that rejection remains current, the client or coordinator may call
 `POST /api/disputes/{disputeId}/response` once with an evidence reference.
 An administrator resolves the case with
 `POST /api/admin/disputes/{disputeId}/resolution` and `{"workerPercent":40}`,
-from 0 to 100, while the Dao has no governance. Each of the milestone's
+from 0 to 100, while the Dao has no governance; with `KREIVO_COMMUNITY` the
+community's account is its governance, and the decision fails with
+`dispute_resolver_required`. Each of the milestone's
 payments, the coordinator's fee and each worker's budget, is paid that share,
 rounded down, and the client gets the rest of the milestone's escrow. The
 dispute and the milestone become `Resolved`, the dispute shows the decision in

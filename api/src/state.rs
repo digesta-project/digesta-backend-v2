@@ -114,6 +114,8 @@ pub(crate) struct ChainConfig {
     /// The ID of a community to set up on the fork and make every account a
     /// member of, so that its usage subscription pays their fees.
     pub(crate) community: Option<u16>,
+    /// The referendum track that community starts with.
+    pub(crate) track: chain_provider::Track,
     /// A fake chain in place of the fork.
     #[cfg(test)]
     pub(crate) fake: Option<std::sync::Arc<crate::tests::FakeChain>>,
@@ -137,6 +139,17 @@ impl ChainConfig {
             community: match env::var("KREIVO_COMMUNITY") {
                 Ok(id) => Some(id.parse().map_err(|_| Error::Config)?),
                 Err(_) => None,
+            },
+            track: match env::var("KREIVO_COMMUNITY_TRACK") {
+                Ok(settings) => {
+                    settings
+                        .parse()
+                        .map_err(|error: chain_provider::InvalidTrack| {
+                            tracing::error!(%error, "KREIVO_COMMUNITY_TRACK");
+                            Error::Config
+                        })?
+                }
+                Err(_) => chain_provider::Track::default(),
             },
             #[cfg(test)]
             fake: None,
@@ -302,6 +315,7 @@ impl App {
                 mock_funding: config.enable_mock_funding,
                 operator_user: config.admin_username.to_ascii_lowercase(),
                 community: chain.community,
+                track: chain.track,
             },
             chain,
             device.as_ref(),

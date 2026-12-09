@@ -116,7 +116,10 @@ pub struct Config {
     /// The ID of a community to set up on the fork, with a usage
     /// subscription, and to make every account a member of, so that fees come
     /// from its pool as on Kreivo. Without one, accounts pay their own fees.
+    /// The community's account then decides the Dao's disputes.
     pub community: Option<u16>,
+    /// The referendum track the community is registered with.
+    pub track: crate::Track,
 }
 
 /// A pass session the provider can sign with.
@@ -443,6 +446,14 @@ impl Provider {
             }
             provider.check_contracts(&config, state.dao).await?;
             provider.replace(state)?;
+            // A fork saved before the community became governance would
+            // leave the operator deciding its disputes.
+            let decider = config.community.map_or(operator, community_account);
+            if provider.dispute_resolver().await? != decider {
+                return Err(Error::Invariant(
+                    "the saved fork's disputes are decided by another account: start a new fork",
+                ));
+            }
             // The keys of the sessions open at the last stop are gone.
             provider.end_sessions(u64::MAX).await?;
         } else {
@@ -465,7 +476,7 @@ impl Provider {
             .await?;
 
         if let Some(community) = config.community {
-            self.subscribed_community(community).await?;
+            self.subscribed_community(community, &config.track).await?;
         }
 
         // The operator's account is registered, funded and then deploys the
@@ -510,10 +521,15 @@ impl Provider {
 
         let (authority, opened) = self.new_session(&config.operator_user, device).await?;
         state.sessions.push(opened);
-        for input in [
+        let mut configuration = vec![
             message("configure_project_code", project_code),
             message("configure_accounting", config.mock_funding),
-        ] {
+        ];
+        // The community's referenda decide disputes in place of the operator.
+        if let Some(community) = config.community {
+            configuration.push(message("set_governance", community_account(community)));
+        }
+        for input in configuration {
             let run = chain.dry_run(operator, state.dao, input.clone()).await?;
             let value = run.outcome.map_err(|_| Error::InvalidState)?;
             if value.reverted {
@@ -852,8 +868,13 @@ impl Provider {
     /// What governance and a community do on Kreivo, done on the fork with
     /// calls no account could sign: the community, with funds; a
     /// usage-subscription offer; the community's subscription to it; and
-    /// memberships to give.
-    async fn subscribed_community(&self, community: u16) -> Result<(), Error> {
+    /// memberships to give. Its referenda decide on `track`, one vote per
+    /// member.
+    async fn subscribed_community(
+        &self,
+        community: u16,
+        track: &crate::Track,
+    ) -> Result<(), Error> {
         let mock = self.0.chain.mock();
         let account = community_account(community);
         // The name is "Digesta".
@@ -862,8 +883,9 @@ impl Provider {
             "communitiesManager/register".into(),
             format!(
                 "(community_id:{community};name:0x44696765737461;first_admin:MultiAddress::Id({});\
-                 maybe_decision_method:Option::None;maybe_track_info:Option::None)",
+                 maybe_decision_method:Option::None;maybe_track_info:Option::Some({}))",
                 self.0.onboarding.account(),
+                track.info("Digesta"),
             ),
         )
         .await?;
@@ -1484,6 +1506,17 @@ impl Provider {
         // hold that write's effects.
         self.running().map_err(transport)?;
         Ok(value)
+    }
+
+    /// The account that decides the Dao's disputes: the community's account
+    /// once it is the Dao's governance, or the operator.
+    ///
+    /// # Errors
+    /// Fails if the chain cannot be read.
+    pub async fn dispute_resolver(&self) -> Result<Account, Error> {
+        self.read(reads::dispute_resolver)
+            .await
+            .map_err(Error::Provider)
     }
 
     /// The router of the wallet's private interface, for requests made in

@@ -518,6 +518,7 @@ fn test_config(database_url: String, internal: &Server) -> Result<Config, Error>
             contracts_dir: "unused".into(),
             derivation_secret: Zeroizing::new(DERIVATION_SECRET.into()),
             community: None,
+            track: chain_provider::Track::default(),
             fake: Some(internal.chain.clone()),
         },
     })
@@ -2341,6 +2342,7 @@ async fn chain_app(snapshot: &str, data_dir: &std::path::Path) -> Result<Arc<App
                 contracts_dir: concat!(env!("CARGO_MANIFEST_DIR"), "/../bundles").into(),
                 derivation_secret: Zeroizing::new(DERIVATION_SECRET.into()),
                 community: Some(4242),
+                track: chain_provider::Track::default(),
                 fake: None,
             },
         })

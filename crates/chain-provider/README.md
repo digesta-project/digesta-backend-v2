@@ -52,7 +52,9 @@ calls `Provider` directly: registration, login, password changes and passkeys.
   tried again. The community is part of the saved state: a fork is resumed
   only with the one it was set up with. The setup needs a snapshot in which
   Kreivo's declared capacity for usage subscriptions, if any, has room for
-  the offer.
+  the offer. The community is registered with the track of the
+  configuration, and the community's account becomes the Dao's governance,
+  so the community's referenda decide disputes.
 - **Sessions.** A fork's clock moves six seconds with every block, so a
   session's 150 relay blocks would pass in 150 transactions. The provider
   cancels the removal the chain schedules and ends each session itself, 15

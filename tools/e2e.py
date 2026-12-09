@@ -400,14 +400,22 @@ def exercise_dispute(base, admin_password, _api):
     balances_after = [actor.request("GET", "/api/balance") for actor in (client, coordinator, worker)]
     require(balances_after == balances_before, "dispute opening or response moved funds")
 
-    # The operator decides while the Dao has no governance: 37 % of the
-    # coordinator's fee of 100 and the worker's budget of 900, and the rest of
-    # the milestone's 1000 back to the client, who paid 2000 for both.
     admin = Client(base)
     admin.authenticate("/api/auth/login", {"username": "admin", "password": admin_password})
     resolution_path = f"/api/admin/disputes/{dispute_id}/resolution"
     client.request("POST", resolution_path, {"workerPercent": 37}, 403)
     admin.request("POST", resolution_path, {"workerPercent": 101}, 400)
+    if os.environ.get("KREIVO_COMMUNITY"):
+        # The community's referenda decide in the operator's place.
+        refused = admin.command("POST", resolution_path, {"workerPercent": 37}, expected_outcome="Failed")
+        require(refused["receipt"]["outcome"]["code"] == "dispute_resolver_required",
+                "the operator decided a dispute the community governs")
+        require(anonymous.request("GET", f"/api/disputes/{dispute_id}")["dispute"]["status"] == "Open",
+                "a refused decision closed the dispute")
+        return
+    # The operator decides while the Dao has no governance: 37 % of the
+    # coordinator's fee of 100 and the worker's budget of 900, and the rest of
+    # the milestone's 1000 back to the client, who paid 2000 for both.
     admin.command("POST", resolution_path, {"workerPercent": 37})
     balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in (client, coordinator, worker)]
     require(balances == [8630, 37, 333], f"the split paid {balances}")

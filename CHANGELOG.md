@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- On a fork with `KREIVO_COMMUNITY`, the community's account is the Dao's
+  governance from the first start, so it decides disputes and the
+  operator's `POST /api/admin/disputes/{disputeId}/resolution` fails with
+  `dispute_resolver_required` (#88). The community is registered with an
+  explicit referendum track instead of Kreivo's default, on which one aye
+  passed a referendum almost at once: two days to prepare, five to decide,
+  ten minutes to confirm, approval from 100 % to 50 % and support from 50 %
+  to 1 % of the members. `KREIVO_COMMUNITY_TRACK` changes these values for a
+  new fork. A fork saved before with a community does not start: it needs a
+  new fork and database.
 - An administrator resolves a dispute with
   `POST /api/admin/disputes/{disputeId}/resolution` and a `workerPercent`
   from 0 to 100 (#87). Each of the milestone's payments is paid that share,

@@ -58,8 +58,19 @@ optional:
   to. Its pool then pays the accounts' fees, as for the members of a
   subscribed community on Kreivo. Without it accounts pay their own fees from
   the balance they are given. Storage deposits come from that balance either
-  way. The community is set up at the first start only: a saved fork starts
-  again only with the same setting.
+  way. The community's account becomes the Dao's governance, which decides
+  disputes in the operator's place. The community is set up at the first
+  start only: a saved fork starts again only with the same setting.
+- `KREIVO_COMMUNITY_TRACK` (optional): how the community's referenda decide,
+  as comma-separated settings over the defaults. `prepare`, `decision` and
+  `confirm` count relay-chain blocks of six seconds (defaults 28800, 72000
+  and 100: two days, five days and ten minutes; a fork's clock also moves a
+  block with every transaction), `deciding` is how many referenda
+  may decide at once (100), and `approval` and `support` are percentages that
+  fall over the decision period (`100-50` and `50-1`). For example,
+  `prepare=2,confirm=2`. It applies when the community is set up, and is
+  ignored without `KREIVO_COMMUNITY` and on a saved fork: the community
+  changes its track on the chain.
 
 Optional: `WEBAUTHN_RP_ID` defaults to `localhost` and `WEBAUTHN_ORIGIN` to
 `http://localhost:8088`; configure both for the browser's exact RP/origin.

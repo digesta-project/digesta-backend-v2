@@ -600,16 +600,17 @@ async fn in_a_community_the_pool_pays_the_fees() -> Outcome {
         assert_eq!(registered.outcome, ExecutionOutcome::Success);
         // The community's account decides disputes once it is governance.
         let decider = provider.dispute_resolver().await?;
-        if community.is_some() {
-            assert_ne!(
-                decider,
-                provider.operator(),
-                "the operator still decides disputes"
-            );
+        if let Some(id) = community {
+            // The communities pallet's ID, then the community's.
             assert_eq!(
                 &decider.as_bytes()[..12],
                 b"modlkv/cmtys",
                 "not a community's account"
+            );
+            assert_eq!(
+                decider.as_bytes()[12..14],
+                id.to_le_bytes(),
+                "another community decides"
             );
         } else {
             assert_eq!(decider, provider.operator());

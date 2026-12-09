@@ -446,6 +446,14 @@ impl Provider {
             }
             provider.check_contracts(&config, state.dao).await?;
             provider.replace(state)?;
+            // A fork saved before the community became governance would
+            // leave the operator deciding its disputes.
+            let decider = config.community.map_or(operator, community_account);
+            if provider.dispute_resolver().await? != decider {
+                return Err(Error::Invariant(
+                    "the saved fork's disputes are decided by another account: start a new fork",
+                ));
+            }
             // The keys of the sessions open at the last stop are gone.
             provider.end_sessions(u64::MAX).await?;
         } else {

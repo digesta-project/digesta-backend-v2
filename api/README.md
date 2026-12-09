@@ -63,12 +63,14 @@ optional:
   start only: a saved fork starts again only with the same setting.
 - `KREIVO_COMMUNITY_TRACK` (optional): how the community's referenda decide,
   as comma-separated settings over the defaults. `prepare`, `decision` and
-  `confirm` count Kreivo blocks of six seconds (defaults 28800, 72000 and
-  100: two days, five days and ten minutes), `deciding` is how many referenda
+  `confirm` count relay-chain blocks of six seconds (defaults 28800, 72000
+  and 100: two days, five days and ten minutes; a fork's clock also moves a
+  block with every transaction), `deciding` is how many referenda
   may decide at once (100), and `approval` and `support` are percentages that
   fall over the decision period (`100-50` and `50-1`). For example,
-  `prepare=2,confirm=2`. It applies when the community is set up; the
-  community changes its track on the chain afterwards.
+  `prepare=2,confirm=2`. It applies when the community is set up, and is
+  ignored without `KREIVO_COMMUNITY` and on a saved fork: the community
+  changes its track on the chain.
 
 Optional: `WEBAUTHN_RP_ID` defaults to `localhost` and `WEBAUTHN_ORIGIN` to
 `http://localhost:8088`; configure both for the browser's exact RP/origin.

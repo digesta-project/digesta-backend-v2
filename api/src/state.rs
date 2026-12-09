@@ -141,7 +141,14 @@ impl ChainConfig {
                 Err(_) => None,
             },
             track: match env::var("KREIVO_COMMUNITY_TRACK") {
-                Ok(settings) => settings.parse().map_err(|_| Error::Config)?,
+                Ok(settings) => {
+                    settings
+                        .parse()
+                        .map_err(|error: chain_provider::InvalidTrack| {
+                            tracing::error!(%error, "KREIVO_COMMUNITY_TRACK");
+                            Error::Config
+                        })?
+                }
                 Err(_) => chain_provider::Track::default(),
             },
             #[cfg(test)]

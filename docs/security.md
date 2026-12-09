@@ -32,9 +32,11 @@ contracts refuse it as the decider of a project that pays it or whose client it
 is. None of this makes a compromised host or API process harmless: the API holds
 every live session key. With one, it can submit a referendum whose call
 does anything the community's account may, including moving its funds, and
-vote for it. On the fork's community track a referendum passes with half the
-members voting aye at first, and with 1 % of them by the end of its decision
-period. There is no live-chain execution, production TLS,
+vote for it. On the fork's community track a referendum passes with ayes
+from all who vote at first and half of them by the end of its decision
+period, and from half the members at first and 1 % of them by the end. With
+fewer than 100 members 1 % is one aye, which then passes unopposed late in
+the decision period, and a tie passes at its end. There is no live-chain execution, production TLS,
 workload identity, verified backup regime or key-management design yet. The
 end-to-end scenarios check the API's log, responses and SSE for the secrets
 they generate.

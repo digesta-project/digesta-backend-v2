@@ -5,7 +5,7 @@ use std::str::FromStr;
 /// A share in parts per billion, as Kreivo's `Perbill`.
 const BILLION: u32 = 1_000_000_000;
 
-/// Kreivo blocks in a minute: one block every six seconds.
+/// Relay-chain blocks in a minute: one every six seconds.
 const MINUTE: u32 = 10;
 const DAY: u32 = 24 * 60 * MINUTE;
 
@@ -13,8 +13,11 @@ const DAY: u32 = 24 * 60 * MINUTE;
 /// fork registers the community. The community may change it later on the
 /// chain; the provider reads referenda, never these values.
 ///
-/// Periods count Kreivo blocks. Shares are parts per billion and fall
-/// linearly over the decision period, from the first value to the second.
+/// Periods count relay-chain blocks, Kreivo's clock for referenda. A fork's
+/// clock follows the wall clock and also moves a block with every
+/// transaction, so a busy fork shortens them. Shares are parts per billion
+/// and fall linearly over the decision period, from the first value to the
+/// second.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Track {
     /// How long a referendum waits, once its decision deposit is placed,
@@ -100,7 +103,8 @@ impl FromStr for Track {
 /// billion.
 fn percent(text: &str) -> Option<u32> {
     let (whole, fraction) = text.trim().split_once('.').unwrap_or((text.trim(), ""));
-    if whole.is_empty() || fraction.len() > 7 || !fraction.bytes().all(|b| b.is_ascii_digit()) {
+    let digits = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
+    if whole.is_empty() || fraction.len() > 7 || !digits(whole) || !digits(fraction) {
         return None;
     }
     let whole: u32 = whole.parse().ok()?;
@@ -186,5 +190,20 @@ mod tests {
         assert_eq!(percent("0.0000001"), Some(1));
         assert_eq!(percent("100.1"), None);
         assert_eq!(percent(".5"), None);
+        assert_eq!(percent("+5"), None);
+    }
+
+    /// The encoding Kreivo's `communitiesManager.register` takes, as the
+    /// fork registers the community.
+    #[test]
+    fn the_default_track_in_sube_text() {
+        assert_eq!(
+            Track::default().info("Digesta"),
+            "(name:0x44696765737461000000000000000000000000000000000000;max_deciding:100;\
+             decision_deposit:0;prepare_period:28800;decision_period:72000;confirm_period:100;\
+             min_enactment_period:1;\
+             min_approval:Curve::LinearDecreasing(length:1000000000;floor:500000000;ceil:1000000000);\
+             min_support:Curve::LinearDecreasing(length:1000000000;floor:10000000;ceil:500000000))"
+        );
     }
 }

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- An administrator resolves a dispute with
+  `POST /api/admin/disputes/{disputeId}/resolution` and a `workerPercent`
+  from 0 to 100 (#87). Each of the milestone's payments is paid that share,
+  rounded down, and the client gets the rest of the milestone's escrow. The
+  dispute and the milestone become `Resolved`, a dispute has `resolution`
+  (`workerPercent`, `decidedAt`, `decidedBy`, or `null`), the event
+  `DisputeResolved` notifies the participants, and the project goes on. The
+  contracts are pinned at digesta-project/contracts `39ca972`, whose Dao
+  also lets the operator name a governance account once to decide disputes
+  instead. New contract code needs a new fork and database.
 - A session key may also submit a community referendum, place its decision
   deposit and vote (`CommunityReferenda.submit`,
   `CommunityReferenda.place_decision_deposit`, `Communities.vote`), so that

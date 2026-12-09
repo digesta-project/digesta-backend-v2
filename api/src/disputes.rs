@@ -99,4 +99,18 @@ pub(crate) async fn response(
     })
 }
 
+/// The operator's decision on dispute `id`, sent to its Project.
+pub(crate) async fn resolution(
+    app: &App,
+    id: EntityId,
+    request: protocol::ResolveDisputeRequest,
+) -> Result<ProviderCommand, Error> {
+    let case = read(app, id).await?;
+    Ok(ProviderCommand::ResolveDispute {
+        project_id: case.dispute.project_id,
+        dispute_id: id,
+        request,
+    })
+}
+
 pub(crate) mod conversations;

@@ -537,12 +537,25 @@ async fn task_freeze_milestone_dispute_commits_opening_and_projects_task_failure
                 .await?,
             "Dispute"
         );
-        finish_provider(&c, id, &c.owner).await?;
+        let opened = finish_provider(&c, id, &c.owner).await?;
+        let dispute = opened
+            .receipt
+            .as_ref()
+            .and_then(|receipt| receipt.created_entity_id)
+            .unwrap_or(EntityId::from_bytes([83; 16]));
+        // The chain shows the dispute open on the project.
+        c.fake.lock().await.snapshot.projects[0].active_dispute_id = Some(dispute);
         c.step().await?;
         assert_eq!(
             outcome(&operations::read(&c.app, &c.owner, task).await?)?,
             &ExecutionOutcome::Failed("project_disputed".into())
         );
+        // A resolution closes it on chain, by an operation or a referendum:
+        // the confirmed hold no longer holds the project's tasks.
+        c.fake.lock().await.snapshot.projects[0].active_dispute_id = None;
+        let after = c.run(&c.owner, c.create()).await?;
+        assert_eq!(outcome(&after)?, &ExecutionOutcome::Success);
+        assert_eq!(state(&c, id).await?.0, "Confirmed");
         assert_eq!(
             sqlx::query_scalar::<_, i64>("SELECT count(*) FROM evidence_url_records")
                 .fetch_one(&c.app.db)

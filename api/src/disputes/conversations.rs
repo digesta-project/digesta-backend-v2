@@ -363,6 +363,10 @@ async fn post(
         }
     } else {
         c.party(session.view.account_id)?;
+        // The public record is what the decision was made on.
+        if c.case.dispute.resolution.is_some() {
+            return Err(Error::Conflict("dispute_resolved"));
+        }
     }
     let result=sqlx::query("INSERT INTO dispute_entries (provider_instance_id,dispute_id,entry_id,author_account,created_at,kind,content) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING")
         .bind(c.instance.to_string()).bind(id.to_string()).bind(request.entry_id.to_string()).bind(session.view.account_id.to_string()).bind(now()?).bind(request.argument_type.name()).bind(&request.content).execute(&app.db).await?;
@@ -461,6 +465,9 @@ pub(crate) async fn history(
         }
     }
     events.push(json!({"id":dispute_id,"disputeId":dispute_id,"eventType":"DisputeOpened","eventData":{},"createdAt":c.case.dispute.opened_at}));
+    if let Some(resolution) = &c.case.dispute.resolution {
+        events.push(json!({"id":format!("{dispute_id}-resolution"),"disputeId":dispute_id,"eventType":"DisputeResolved","eventData":{"workerPercent":resolution.worker_percent},"createdAt":resolution.decided_at}));
+    }
     let rows = sqlx::query("SELECT * FROM dispute_entries WHERE provider_instance_id=$1 AND dispute_id=$2 AND kind IN ('RESPONSE','ADDITIONAL') ORDER BY cursor")
         .bind(c.instance.to_string()).bind(dispute_id.to_string()).fetch_all(&app.db).await?;
     for row in &rows {
@@ -469,7 +476,7 @@ pub(crate) async fn history(
     }
     events.sort_by_key(|event| event["createdAt"].as_i64());
     Ok(Json(
-        json!({"project":{"id":c.case.dispute.project_id,"title":crate::creation_metadata::project_text(&app, c.instance, c.case.dispute.project_id, c.client.account_id, &c.content).await?.0,"clientId":c.client.account_id,"clientName":c.client.display_name,"consultantId":c.coordinator.account_id,"consultantName":c.coordinator.display_name},"milestone":{"id":c.case.milestone.milestone_id,"title":view.milestone.definition.title,"state":"Disputed"},"deliverables":deliverables,"rejections":rejections,"events":events}),
+        json!({"project":{"id":c.case.dispute.project_id,"title":crate::creation_metadata::project_text(&app, c.instance, c.case.dispute.project_id, c.client.account_id, &c.content).await?.0,"clientId":c.client.account_id,"clientName":c.client.display_name,"consultantId":c.coordinator.account_id,"consultantName":c.coordinator.display_name},"milestone":{"id":c.case.milestone.milestone_id,"title":view.milestone.definition.title,"state":if c.case.dispute.resolution.is_some() {"Resolved"} else {"Disputed"}},"deliverables":deliverables,"rejections":rejections,"events":events}),
     ))
 }
 

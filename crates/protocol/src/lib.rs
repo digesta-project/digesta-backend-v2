@@ -88,7 +88,7 @@ wire_enum!(/// Only one mode can be active; coordinator eligibility is separate.
 wire_enum!(/// Proposal lifecycle, distinct from execution lifecycle.
     ProposalStatus { Draft, PendingApproval, Approved, Cancelled });
 wire_enum!(/// Absent until execution approval; funded milestones activate in order.
-    MilestoneStatus { NotStarted, InProgress, CompletionRequested, Completed, Disputed, ChangesRequested });
+    MilestoneStatus { NotStarted, InProgress, CompletionRequested, Completed, Disputed, ChangesRequested, Resolved });
 wire_enum!(/// Planning delivery acceptance is separate from execution approval.
     PlanningStatus { AwaitingQuote, Quoted, Accepted, Delivered, Completed, Disputed });
 wire_enum!(/// The kinds of tracked task.
@@ -570,6 +570,13 @@ pub enum ProviderCommand {
         task_id: u32,
         assignees: Vec<AccountId32>,
     },
+    /// The Dao's dispute resolver splits a disputed milestone's escrow.
+    #[codec(index = 60)]
+    ResolveDispute {
+        project_id: EntityId,
+        dispute_id: EntityId,
+        request: ResolveDisputeRequest,
+    },
 }
 
 fn nonempty(value: &str, field: &'static str) -> Result<(), ContractError> {
@@ -705,6 +712,9 @@ impl ProviderCommand {
                 request.calendar.validate()
             }
             Self::UpdateQualifications(request) => request.qualifications.validate(),
+            Self::ResolveDispute { request, .. } if request.worker_percent > 100 => {
+                Err(ContractError::Invalid("worker percent"))
+            }
             Self::SetCalendar(calendar) => calendar.validate(),
             Self::UpsertCatalogEntry(request) => {
                 if request.id == 0 {
@@ -800,6 +810,7 @@ impl ProviderCommand {
             | Self::DisputePlanning { project_id, .. }
             | Self::RejectMilestoneCompletion { project_id, .. }
             | Self::RespondDispute { project_id, .. }
+            | Self::ResolveDispute { project_id, .. }
             | Self::CreateTask { project_id, .. }
             | Self::CreateTaskCore { project_id, .. }
             | Self::SetTaskAssigneesCore { project_id, .. }
@@ -985,7 +996,7 @@ dto!(/// Internal read-only snapshot. Adapter filters confidential project/task 
     ProviderSnapshot { info: ProviderInfo, catalog: CatalogView, workers: Vec<WorkerView>, projects: Vec<ProjectView>, balances: Vec<BalanceView> });
 
 wire_enum!(/// Durable state-change event vocabulary, committed with its command.
-    DomainEventKind { WorkerRegistered, WorkerUpdated, CalendarUpdated, CatalogUpdated, CoordinatorPromoted, ScorePolicyUpdated, AccountFunded, ProjectCreated, PlanningQuoted, PlanningAccepted, ProposalCreated, ProposalUpdated, ProposalDeleted, ProposalSubmitted, PlanningCompleted, ExecutionApproved, ProposalChangesRequested, ProjectCancelled, PlanningDisputed, MilestoneDisputed, TaskCreated, TaskUpdated, MilestoneCompletionRequested, MilestoneCompleted, MilestoneCompletionRejected, DisputeOpened, DisputeResponseAdded, DepositRequested, DepositConfirmed, WithdrawalRequested, WithdrawalCancelled, SkillRequested, SkillRequestApproved, SkillRequestRejected, TaskDeleted, ProposalWithdrawn, ProjectEvaluated, CompensationPolicyUpdated });
+    DomainEventKind { WorkerRegistered, WorkerUpdated, CalendarUpdated, CatalogUpdated, CoordinatorPromoted, ScorePolicyUpdated, AccountFunded, ProjectCreated, PlanningQuoted, PlanningAccepted, ProposalCreated, ProposalUpdated, ProposalDeleted, ProposalSubmitted, PlanningCompleted, ExecutionApproved, ProposalChangesRequested, ProjectCancelled, PlanningDisputed, MilestoneDisputed, TaskCreated, TaskUpdated, MilestoneCompletionRequested, MilestoneCompleted, MilestoneCompletionRejected, DisputeOpened, DisputeResponseAdded, DepositRequested, DepositConfirmed, WithdrawalRequested, WithdrawalCancelled, SkillRequested, SkillRequestApproved, SkillRequestRejected, TaskDeleted, ProposalWithdrawn, ProjectEvaluated, CompensationPolicyUpdated, DisputeResolved });
 dto!(/// Durable provider event with explicit recipients, no secret or raw payload.
     DomainEvent { provider_instance_id: ProviderInstanceId, cursor: u64, operation_id: OperationId, kind: DomainEventKind, project_id: Option<EntityId>, entity_id: Option<EntityId>, recipients: Vec<AccountId32>, occurred_at: UnixSeconds, #[serde(default)] origin: Option<AccountId32> });
 dto!(/// Cursor-based provider event page; cursor always refers to this instance.

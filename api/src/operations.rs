@@ -50,6 +50,7 @@ fn privileged(command: &ProviderCommand) -> bool {
             | ProviderCommand::DecideSkillRequest(_)
             | ProviderCommand::SetScorePolicy(_)
             | ProviderCommand::SetCompensationPolicy(_)
+            | ProviderCommand::ResolveDispute { .. }
     )
 }
 

@@ -5847,6 +5847,80 @@
           }
         }
       }
+    },
+    "/api/admin/disputes/{disputeId}/resolution": {
+      "post": {
+        "operationId": "resolveDispute",
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Resolve a dispute by splitting the milestone's escrow",
+        "description": "Administrator only, while the Dao has no governance; the contracts check it again and refuse an operator who is the project's client or coordinator. Each of the disputed milestone's payments is paid workerPercent of its amount, rounded down, and the client gets the rest of the milestone's escrow. The dispute and the milestone become Resolved and the project continues.",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Operation durably accepted. Poll its ID; acknowledgement is not execution success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationRef"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/CapacityExceeded"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DisputeId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveDisputeRequest"
+              }
+            }
+          }
+        },
+        "deprecated": true
+      }
     }
   },
   "components": {
@@ -7035,7 +7109,8 @@
           "CompletionRequested",
           "Completed",
           "Disputed",
-          "ChangesRequested"
+          "ChangesRequested",
+          "Resolved"
         ]
       },
       "PlanningStatus": {
@@ -8641,7 +8716,8 @@
           "TaskDeleted",
           "ProposalWithdrawn",
           "ProjectEvaluated",
-          "CompensationPolicyUpdated"
+          "CompensationPolicyUpdated",
+          "DisputeResolved"
         ]
       },
       "DomainEvent": {
@@ -9252,7 +9328,8 @@
           "evidence",
           "response",
           "proposalRevision",
-          "contextEventCursor"
+          "contextEventCursor",
+          "resolution"
         ],
         "properties": {
           "disputeId": {
@@ -9270,8 +9347,10 @@
           "status": {
             "type": "string",
             "enum": [
-              "Open"
-            ]
+              "Open",
+              "Resolved"
+            ],
+            "description": "Resolved once the Dao's dispute resolver has split the milestone's escrow; `resolution` then holds the decision."
           },
           "openedBy": {
             "$ref": "#/components/schemas/AccountId32"
@@ -9311,6 +9390,16 @@
           },
           "openingCommentId": {
             "$ref": "#/components/schemas/EntityId"
+          },
+          "resolution": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DisputeResolution"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -10534,7 +10623,8 @@
               "state": {
                 "type": "string",
                 "enum": [
-                  "Disputed"
+                  "Disputed",
+                  "Resolved"
                 ]
               }
             },
@@ -11130,6 +11220,44 @@
             "origin": "0x0202020202020202020202020202020202020202020202020202020202020202"
           }
         ]
+      },
+      "DisputeResolution": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "workerPercent",
+          "decidedAt",
+          "decidedBy"
+        ],
+        "description": "The decision that closed a dispute. Each of the milestone's payments, the coordinator's fee and each worker's budget, was paid workerPercent of its amount, rounded down; the client got the rest of the milestone's escrow.",
+        "properties": {
+          "workerPercent": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "decidedAt": {
+            "$ref": "#/components/schemas/UnixSeconds"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/AccountId32"
+          }
+        }
+      },
+      "ResolveDisputeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "workerPercent"
+        ],
+        "properties": {
+          "workerPercent": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "The share of each of the milestone's payments paid to its payee; the client gets the rest of the milestone's escrow."
+          }
+        }
       }
     }
   },

@@ -211,7 +211,7 @@ def exercise_project_brief(client, coordinator, worker, outsider, project_path):
             "descriptive budget changed available funds")
 
 
-def prepare_single(base, admin_password):
+def prepare_single(base, admin_password, milestones=1):
     admin = Client(base)
     admin.authenticate("/api/auth/login", {"username": "admin", "password": admin_password})
     require(admin.session["isAdmin"], "bootstrap administrator missing")
@@ -255,10 +255,11 @@ def prepare_single(base, admin_password):
     require(project["planning"]["status"] == "Accepted", "planning cannot start directly")
     definition = {
         "title": "Implementation", "description": "One milestone",
-        "milestones": [{"key": 1, "title": "Ship", "window": window,
+        "milestones": [{"key": key, "title": f"Ship {key}", "window": window,
                         "coordinatorFee": "100", "coordinatorMinutes": 60,
                         "requirements": [{"key": 1, "roleId": 2, "skillIds": [1, 5, 13],
-                                          "minutes": 120, "budget": "900"}]}],
+                                          "minutes": 120, "budget": "900"}]}
+                       for key in range(1, milestones + 1)],
     }
     coordinator.command("POST", project_path + "/proposals", definition)
     project = client.request("GET", project_path)
@@ -339,9 +340,10 @@ def exercise(base, admin_password, _api):
 
 
 def exercise_dispute(base, admin_password, _api):
-    """Signed public flow: submit, reject, open, freeze, read and answer."""
+    """Signed public flow: submit, reject, open, freeze, read, answer and resolve,
+    then the same on the second milestone."""
     (client, coordinator, worker, _password, _coordinator_account, worker_account,
-     project_id, project_path, _storage_path, milestone, _task) = prepare_single(base, admin_password)
+     project_id, project_path, storage_path, milestone, task) = prepare_single(base, admin_password, 2)
     milestone_path = project_path + "/milestones/" + milestone["milestoneId"]
     reference = {"url": "https://example.test/dispute-evidence"}
     balances_before = [actor.request("GET", "/api/balance") for actor in (client, coordinator, worker)]
@@ -397,6 +399,67 @@ def exercise_dispute(base, admin_password, _api):
     require(all(item["argumentType"] != "MESSAGE" for item in arguments["items"]), "private channel leaked")
     balances_after = [actor.request("GET", "/api/balance") for actor in (client, coordinator, worker)]
     require(balances_after == balances_before, "dispute opening or response moved funds")
+
+    # The operator decides while the Dao has no governance: 37 % of the
+    # coordinator's fee of 100 and the worker's budget of 900, and the rest of
+    # the milestone's 1000 back to the client, who paid 2000 for both.
+    admin = Client(base)
+    admin.authenticate("/api/auth/login", {"username": "admin", "password": admin_password})
+    resolution_path = f"/api/admin/disputes/{dispute_id}/resolution"
+    client.request("POST", resolution_path, {"workerPercent": 37}, 403)
+    admin.request("POST", resolution_path, {"workerPercent": 101}, 400)
+    admin.command("POST", resolution_path, {"workerPercent": 37})
+    balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in (client, coordinator, worker)]
+    require(balances == [8630, 37, 333], f"the split paid {balances}")
+    case = anonymous.request("GET", f"/api/disputes/{dispute_id}")
+    resolution = case["dispute"]["resolution"]
+    require(case["dispute"]["status"] == "Resolved" and resolution["workerPercent"] == 37,
+            "the dispute does not show its decision")
+    require(resolution["decidedBy"] not in (client.session["accountId"], coordinator.session["accountId"]),
+            "a party decided the dispute")
+    require(case["milestone"]["status"] == "Resolved" and not case["milestone"]["frozen"],
+            "the milestone stayed disputed")
+    project = client.request("GET", project_path)
+    second = project["proposals"][0]["milestones"][1]
+    require(project["activeDisputeId"] is None and not project["completed"]
+            and project["executionEscrow"] == "1000" and second["status"] == "InProgress",
+            "the project did not continue after the decision")
+    again = admin.command("POST", resolution_path, {"workerPercent": 37}, expected_outcome="Failed")
+    require(again["receipt"]["outcome"]["code"] == "invalid_dispute_target", "a dispute was decided twice")
+    history = anonymous.request("GET", f"/api/disputes/{dispute_id}/history")
+    require(history["milestone"]["state"] == "Resolved"
+            and any(event["eventType"] == "DisputeResolved" for event in history["events"]),
+            "the history does not show the decision")
+    late = {"entryId": "0x" + secrets.token_hex(16), "content": "Too late", "argumentType": "ADDITIONAL"}
+    client.request("POST", f"/api/disputes/{dispute_id}/arguments", late, 409)
+
+    # The tasks of the resolved milestone stay as the decision saw them.
+    kept = coordinator.command("POST", storage_path + "/tasks", {**task, "title": "Late"},
+                               expected_outcome="Failed")
+    require((kept.get("receipt") or kept.get("taskResult"))["outcome"]["code"] == "invalid_milestone_state",
+            "a resolved milestone's tasks changed")
+    # The decision lifted the dispute's hold on the project's tasks.
+    second_storage = project_path + "/task-storages/" + second["taskStorage"]["taskStorageId"]
+    coordinator.command("POST", second_storage + "/tasks", {**task, "title": "Continue"})
+    second_path = project_path + "/milestones/" + second["milestoneId"]
+    submitted = coordinator.command("POST", second_path + "/request-completion", {
+        "deliverable": {"url": "https://example.test/second-delivery"},
+    })
+    second_submission = submitted["receipt"]["createdEntityId"]
+    client.command("POST", f"/api/completion-submissions/{second_submission}/rejection",
+                   {"evidence": reference})
+    reopened = client.command("POST", "/api/disputes", {
+        "projectId": project_id, "milestoneId": second["milestoneId"],
+        "rejectedSubmissionId": second_submission, "reason": "Second dispute"})
+    second_dispute = reopened["receipt"]["createdEntityId"]
+    admin.command("POST", f"/api/admin/disputes/{second_dispute}/resolution", {"workerPercent": 100})
+    balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in (client, coordinator, worker)]
+    require(balances == [8630, 137, 1233] and sum(balances) == 10000, f"the second split paid {balances}")
+    project = client.request("GET", project_path)
+    require(project["completed"] and project["executionEscrow"] == "0", "the project did not complete")
+    for case_id, percent in ((dispute_id, 37), (second_dispute, 100)):
+        case = anonymous.request("GET", f"/api/disputes/{case_id}")
+        require(case["dispute"]["resolution"]["workerPercent"] == percent, "a dispute lost its decision")
 def exercise_multi_milestone(base, admin_password, _api):
     """Legacy-sized teams, with the approved all-skills and weekly-capacity rules."""
     admin = Client(base)

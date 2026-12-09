@@ -125,7 +125,7 @@ fn all_public_operations_have_valid_references_and_security()
             }
         }
     }
-    assert_eq!(operation_ids.len(), 96);
+    assert_eq!(operation_ids.len(), 97);
     assert_eq!(
         doc["components"]["securitySchemes"]["sessionCookie"]["name"],
         "digesta_session"

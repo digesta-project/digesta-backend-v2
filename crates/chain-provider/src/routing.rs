@@ -252,6 +252,11 @@ fn project_input(
             "respond_to_dispute",
             (dispute_id, Reference::Committed(evidence.clone())),
         ),
+        ProviderCommand::ResolveDispute {
+            dispute_id,
+            request,
+            ..
+        } => input("resolve_dispute", (dispute_id, request.worker_percent)),
         ProviderCommand::CreateProjectCore(content) => input("create_project", (content, seed)),
         ProviderCommand::SetCompensationPolicy(policy) => input("set_compensation_policy", policy),
         ProviderCommand::CreateProposalCore {
@@ -451,6 +456,8 @@ fn domain_error(code: &str) -> Result<&'static str, Error> {
         "invalid_dispute_target" => Ok("invalid_dispute_target"),
         "dispute_response_forbidden" => Ok("dispute_response_forbidden"),
         "dispute_already_answered" => Ok("dispute_already_answered"),
+        "dispute_resolver_required" => Ok("dispute_resolver_required"),
+        "dispute_party_cannot_decide" => Ok("dispute_party_cannot_decide"),
         "score_overflow" => Ok("score_overflow"),
         "invalid_review_state" => Err(Error::Invariant("invalid_review_state")),
         "invalid_dispute_response" => Err(Error::Invariant("invalid_dispute_response")),

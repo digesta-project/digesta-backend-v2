@@ -63,17 +63,19 @@ pub(crate) enum Hold {
     Pending,
     Confirmed(&'static str),
 }
+/// The holds on a project's tasks. A confirmed cancellation holds them for
+/// good. A confirmed dispute opening does not hold them here: the task's
+/// authorization refuses it while the chain shows the dispute open, so its
+/// resolution, by an operation or by a referendum, lifts it.
 pub(crate) async fn hold(
     connection: &mut PgConnection,
     generation: ProviderInstanceId,
     project: EntityId,
 ) -> Result<Hold, Error> {
-    let row=sqlx::query("SELECT COALESCE(bool_or(state='Confirmed' AND kind='Cancellation'),FALSE) AS cancelled,COALESCE(bool_or(state='Confirmed'),FALSE) AS confirmed,COALESCE(bool_or(state='Pending'),FALSE) AS pending FROM task_freezes WHERE provider_instance_id=$1 AND project_id=$2 AND state<>'Released'")
+    let row=sqlx::query("SELECT COALESCE(bool_or(state='Confirmed' AND kind='Cancellation'),FALSE) AS cancelled,COALESCE(bool_or(state='Pending'),FALSE) AS pending FROM task_freezes WHERE provider_instance_id=$1 AND project_id=$2 AND state<>'Released'")
         .bind(generation.to_string()).bind(project.to_string()).fetch_one(connection).await?;
     Ok(if row.try_get("cancelled")? {
         Hold::Confirmed("project_cancelled")
-    } else if row.try_get("confirmed")? {
-        Hold::Confirmed("project_disputed")
     } else if row.try_get("pending")? {
         Hold::Pending
     } else {
@@ -207,9 +209,10 @@ pub(crate) async fn accepted_case(
     next: u32,
     view: protocol::provider_core::CoreDisputeView,
 ) -> Result<TaskStorageView, Error> {
-    // Core currently permits one permanent milestone dispute per project. Two
-    // confirmed opening records are ambiguous and cannot establish frozen text.
-    let rows=sqlx::query("SELECT f.operation_id,f.snapshot_json,o.command_json,o.command_bytes,o.provider_instance_id,o.account_id,o.signable_payload,o.signed_json,o.receipt_json FROM task_freezes f JOIN operations o USING(operation_id) WHERE f.provider_instance_id=$1 AND f.project_id=$2 AND f.kind='Dispute' AND f.state='Confirmed' AND o.status='Finalized' AND NOT o.task_operation ORDER BY o.creation_sequence LIMIT 2")
+    // A project has one confirmed opening per dispute: the case's is the one
+    // whose receipt created it. Two would be ambiguous and cannot establish
+    // frozen text.
+    let rows=sqlx::query("SELECT f.operation_id,f.snapshot_json,o.command_json,o.command_bytes,o.provider_instance_id,o.account_id,o.signable_payload,o.signed_json,o.receipt_json FROM task_freezes f JOIN operations o USING(operation_id) WHERE f.provider_instance_id=$1 AND f.project_id=$2 AND f.kind='Dispute' AND f.state='Confirmed' AND o.status='Finalized' AND NOT o.task_operation ORDER BY o.creation_sequence")
         .bind(generation.to_string()).bind(view.dispute.project_id.to_string()).fetch_all(&mut *connection).await?;
     let view = tokio::task::spawn_blocking(move || {
         frozen(generation, proposal, next, &view, rows).map_err(|_| Error::Dependency)
@@ -217,18 +220,26 @@ pub(crate) async fn accepted_case(
     .await??;
     Ok(view)
 }
+/// The one confirmed opening, of `rows`, whose receipt created `dispute`.
+fn opening(rows: Vec<PgRow>, dispute: EntityId) -> Result<PgRow, Error> {
+    let mut found = None;
+    for row in rows {
+        let receipt: OperationReceipt = serde_json::from_str(row.try_get("receipt_json")?)?;
+        if receipt.created_entity_id == Some(dispute) && found.replace(row).is_some() {
+            return Err(Error::Dependency);
+        }
+    }
+    found.ok_or(Error::Dependency)
+}
 fn frozen(
     generation: ProviderInstanceId,
     proposal: EntityId,
     next: u32,
     view: &protocol::provider_core::CoreDisputeView,
-    mut rows: Vec<PgRow>,
+    rows: Vec<PgRow>,
 ) -> Result<TaskStorageView, Error> {
     use protocol::{EvidenceRecordReferenceV1, SignedContractCallV1, UnsignedContractCallV1};
-    if rows.len() != 1 {
-        return Err(Error::Dependency);
-    }
-    let row = rows.pop().ok_or(Error::Dependency)?;
+    let row = opening(rows, view.dispute.dispute_id)?;
     let operation: OperationId = parse(row.try_get("operation_id")?)?;
     let command: ProviderCommand = serde_json::from_str(row.try_get("command_json")?)?;
     let receipt: OperationReceipt = serde_json::from_str(row.try_get("receipt_json")?)?;

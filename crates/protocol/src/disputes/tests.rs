@@ -107,3 +107,47 @@ fn current_evidence_scale_is_explicit_and_public_json_stays_compatible()
     assert!(EvidenceRecordReferenceV1::decode(&mut &bytes[..48]).is_err());
     Ok(())
 }
+
+#[test]
+fn a_dispute_reads_the_contracts_status_with_its_decision() -> Result<(), Box<dyn std::error::Error>>
+{
+    let account = AccountId32::from_bytes([5; 32]);
+    let mut dispute = Dispute {
+        dispute_id: EntityId::from_bytes([1; 16]),
+        project_id: EntityId::from_bytes([2; 16]),
+        milestone_id: EntityId::from_bytes([3; 16]),
+        rejected_submission_id: EntityId::from_bytes([4; 16]),
+        status: DisputeStatus::Open,
+        opened_by: account,
+        counterparty: account,
+        opened_at: UnixSeconds::new(7),
+        evidence: None,
+        opening_comment_id: None,
+        response: None,
+        proposal_revision: 1,
+        context_event_cursor: 2,
+        resolution: None,
+    };
+    // The contract's status follows the four IDs: index 0 alone when open.
+    let open = dispute.encode();
+    assert_eq!(open[64], 0);
+    assert_eq!(Dispute::decode(&mut open.as_slice())?, dispute);
+    assert_eq!(
+        serde_json::to_value(&dispute)?["resolution"],
+        serde_json::Value::Null
+    );
+    dispute.status = DisputeStatus::Resolved;
+    dispute.resolution = Some(DisputeResolution {
+        worker_percent: 40,
+        decided_at: UnixSeconds::new(9),
+        decided_by: account,
+    });
+    let resolved = dispute.encode();
+    assert_eq!(resolved.len(), open.len() + 1 + 8 + 32);
+    assert_eq!(&resolved[64..66], &[1, 40]);
+    assert_eq!(Dispute::decode(&mut resolved.as_slice())?, dispute);
+    let json = serde_json::to_value(&dispute)?;
+    assert_eq!(json["status"], "Resolved");
+    assert_eq!(json["resolution"]["workerPercent"], 40);
+    Ok(())
+}

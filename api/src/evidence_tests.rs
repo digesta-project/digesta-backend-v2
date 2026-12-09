@@ -99,6 +99,7 @@ async fn evidence_urls_are_queued_as_hashes_and_public_views_fail_closed() -> Te
             response: None,
             proposal_revision: 1,
             context_event_cursor: 0,
+            resolution: None,
         },
         milestone: project.proposals[0].milestones[0].clone(),
     };
@@ -506,6 +507,7 @@ async fn evidence_text_hashes_preserve_scoped_comment_ids_and_detect_changes() -
         response: None,
         proposal_revision: 1,
         context_event_cursor: 0,
+        resolution: None,
     };
     let opening_verified =
         crate::evidence::dispute(&app, info().provider_instance_id, &mut case).await?;

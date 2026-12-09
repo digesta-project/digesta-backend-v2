@@ -398,6 +398,7 @@ pub(super) async fn case_fixture()
             response: None,
             proposal_revision: 1,
             context_event_cursor: 0,
+            resolution: None,
         },
         milestone: milestone.clone(),
     };

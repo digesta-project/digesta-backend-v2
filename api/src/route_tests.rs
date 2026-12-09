@@ -73,6 +73,6 @@ fn the_router_and_the_contract_list_the_same_routes() -> Result<(), Box<dyn std:
         undocumented.is_empty() && unrouted.is_empty(),
         "routed but not documented: {undocumented:?}; documented but not routed: {unrouted:?}"
     );
-    assert_eq!(documented.len(), 96);
+    assert_eq!(documented.len(), 97);
     Ok(())
 }

@@ -62,7 +62,9 @@ a receipt or a task result.
 Opening a dispute or cancelling a milestone captures the confirmed task content
 and holds edits. Unresolved membership changes block that capture. An
 uncertain outcome keeps the hold; a failed dispute releases it; a confirmed
-freeze rejects later edits. Planning disputes leave task editing open. Frozen
+freeze rejects later edits while the chain shows the dispute open. Its
+resolution, by the operator or by a referendum, lifts the hold, and the
+dispute's view keeps the captured tasks. Planning disputes leave task editing open. Frozen
 reads show the captured case and never rebuild it from current tasks.
 
 ## Notifications and visibility

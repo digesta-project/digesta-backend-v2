@@ -36,7 +36,7 @@ to community referenda.
 | Payments | Full execution escrow upfront; exact stored shares paid per accepted milestone; a configurable coordinator percentage, initially 10% |
 | Tasks | IDs, allocator and assignees in the contracts; text and progress in the API; tasks do not decide payouts |
 | Evaluations | Final 1–5 ratings and reputation weighted by minutes, separate from payments |
-| Disputes | Opening on the current rejection, project freeze, public arguments and a private case conversation |
+| Disputes | Opening on the current rejection, project freeze, public arguments, a private case conversation, and a decision that splits the milestone's escrow by a percentage |
 | Delivery | Durable, idempotent operations, recovery of uncertain outcomes, notifications over SSE |
 | Fees | With `KREIVO_COMMUNITY`, every account joins a community whose usage subscription pays its fees, as on Kreivo |
 | Platform | One DAO profile per deployment: branding, vocabulary, project types and currency display |
@@ -48,7 +48,8 @@ to community referenda.
 - Real or DAO-configured assets, bank integration, currency conversion and
   external payments. Deposits and withdrawals are simulated with operator
   confirmation.
-- Dispute rulings, resolution payments, refunds or unfreezing.
+- Refunds when a project is cancelled.
+- Disputes decided by a community referendum (#88): the operator decides them.
 - Per-milestone delivery dates or extensions; target dates are advisory.
 - Password reset: pallet-pass has no recovery call, and the API keeps no seed.
 - DAO governance, tenant isolation, and a production deployment, recovery or

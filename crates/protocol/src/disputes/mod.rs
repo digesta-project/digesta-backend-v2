@@ -250,12 +250,35 @@ pub struct OpenDisputeWithCommentRequest {
     pub comment_id: EntityId,
 }
 
-/// This proof of concept has no transition to a resolved state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Encode, Decode)]
+/// A dispute is open until the Dao's dispute resolver decides it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DisputeStatus {
     /// Open, publicly readable, with its project frozen.
-    #[codec(index = 0)]
     Open,
+    /// Decided: the milestone's escrow was split and the project goes on.
+    Resolved,
+}
+
+/// The decision that closed a dispute.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DisputeResolution {
+    /// The share, from 0 to 100, of each of the milestone's payments paid to
+    /// its payee. The client got the rest of the milestone's escrow.
+    pub worker_percent: u8,
+    /// When the decision was applied.
+    pub decided_at: UnixSeconds,
+    /// The account that decided: the Dao's governance or its operator.
+    pub decided_by: AccountId32,
+}
+
+/// The operator's decision on a dispute, while the Dao has no governance.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Encode, Decode)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResolveDisputeRequest {
+    /// The share, from 0 to 100, of each of the milestone's payments paid to
+    /// its payee; the client gets the rest of the milestone's escrow.
+    pub worker_percent: u8,
 }
 
 /// The counterparty's single append-only intervention.
@@ -271,7 +294,7 @@ pub struct DisputeResponse {
 }
 
 /// Provider-owned case. It references frozen records, not copied snapshots.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Encode, Decode)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Dispute {
     /// Case identity.
@@ -286,7 +309,7 @@ pub struct Dispute {
     pub milestone_id: EntityId,
     /// Exact rejected submission.
     pub rejected_submission_id: EntityId,
-    /// Open throughout this proof of concept.
+    /// Open, or resolved when `resolution` is set.
     pub status: DisputeStatus,
     /// Verified opener.
     pub opened_by: AccountId32,
@@ -305,6 +328,111 @@ pub struct Dispute {
     pub proposal_revision: u64,
     /// Last committed event before opening.
     pub context_event_cursor: u64,
+    /// The decision, once the dispute is resolved.
+    pub resolution: Option<DisputeResolution>,
+}
+
+/// A dispute as the Project contract stores it: the decision is part of the
+/// status.
+#[derive(Encode, Decode)]
+struct StoredDispute {
+    dispute_id: EntityId,
+    project_id: EntityId,
+    milestone_id: EntityId,
+    rejected_submission_id: EntityId,
+    status: StoredStatus,
+    opened_by: AccountId32,
+    counterparty: AccountId32,
+    opened_at: UnixSeconds,
+    evidence: Option<EvidenceRecordReferenceV1>,
+    opening_comment_id: Option<EntityId>,
+    response: Option<DisputeResponse>,
+    proposal_revision: u64,
+    context_event_cursor: u64,
+}
+
+#[derive(Encode, Decode)]
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "SCALE indexes two declared variants."
+)]
+enum StoredStatus {
+    #[codec(index = 0)]
+    Open,
+    #[codec(index = 1)]
+    Resolved {
+        worker_percent: u8,
+        decided_at: UnixSeconds,
+        decided_by: AccountId32,
+    },
+}
+
+impl Encode for Dispute {
+    fn encode_to<T: parity_scale_codec::Output + ?Sized>(&self, dest: &mut T) {
+        let status = match &self.resolution {
+            None => StoredStatus::Open,
+            Some(resolution) => StoredStatus::Resolved {
+                worker_percent: resolution.worker_percent,
+                decided_at: resolution.decided_at,
+                decided_by: resolution.decided_by,
+            },
+        };
+        StoredDispute {
+            dispute_id: self.dispute_id,
+            project_id: self.project_id,
+            milestone_id: self.milestone_id,
+            rejected_submission_id: self.rejected_submission_id,
+            status,
+            opened_by: self.opened_by,
+            counterparty: self.counterparty,
+            opened_at: self.opened_at,
+            evidence: self.evidence.clone(),
+            opening_comment_id: self.opening_comment_id,
+            response: self.response.clone(),
+            proposal_revision: self.proposal_revision,
+            context_event_cursor: self.context_event_cursor,
+        }
+        .encode_to(dest);
+    }
+}
+
+impl Decode for Dispute {
+    fn decode<I: parity_scale_codec::Input>(
+        input: &mut I,
+    ) -> Result<Self, parity_scale_codec::Error> {
+        let stored = StoredDispute::decode(input)?;
+        let (status, resolution) = match stored.status {
+            StoredStatus::Open => (DisputeStatus::Open, None),
+            StoredStatus::Resolved {
+                worker_percent,
+                decided_at,
+                decided_by,
+            } => (
+                DisputeStatus::Resolved,
+                Some(DisputeResolution {
+                    worker_percent,
+                    decided_at,
+                    decided_by,
+                }),
+            ),
+        };
+        Ok(Self {
+            dispute_id: stored.dispute_id,
+            project_id: stored.project_id,
+            milestone_id: stored.milestone_id,
+            rejected_submission_id: stored.rejected_submission_id,
+            status,
+            opened_by: stored.opened_by,
+            counterparty: stored.counterparty,
+            opened_at: stored.opened_at,
+            evidence: stored.evidence,
+            opening_comment_id: stored.opening_comment_id,
+            response: stored.response,
+            proposal_revision: stored.proposal_revision,
+            context_event_cursor: stored.context_event_cursor,
+            resolution,
+        })
+    }
 }
 
 /// Explicit anonymous read projection, excluding internal transport/notification data.

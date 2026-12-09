@@ -246,7 +246,15 @@ Only while that rejection remains current, the client or coordinator may call
 `disputeId` is in the receipt. Anyone can then call
 `GET /api/disputes/{disputeId}` without login. The other party may call
 `POST /api/disputes/{disputeId}/response` once with an evidence reference.
-No API exists to resolve or unlock the case.
+An administrator resolves the case with
+`POST /api/admin/disputes/{disputeId}/resolution` and `{"workerPercent":40}`,
+from 0 to 100, while the Dao has no governance. Each of the milestone's
+payments, the coordinator's fee and each worker's budget, is paid that share,
+rounded down, and the client gets the rest of the milestone's escrow. The
+dispute and the milestone become `Resolved`, the dispute shows the decision in
+`resolution`, and the next milestone starts or the project completes. The
+contracts refuse a decision from an account that is the project's client or
+coordinator, and a second decision.
 
 ## Run the executable flow
 
@@ -301,7 +309,7 @@ entryId; identical retries return the immutable row, changed content conflicts.
 Neither channel supports edit/delete. Formal arguments are public; conversation
 and emails are not. Ordinary text and references such as IPFS/SFTP are accepted.
 The contracts' freeze and the per-milestone happy-path payments remain unchanged.
-Formal resolution authority and dispute settlement are pending approval.
+A dispute is settled by the decision described above.
 
 ## Coordinator compensation
 

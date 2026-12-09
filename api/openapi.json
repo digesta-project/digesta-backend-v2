@@ -2883,6 +2883,47 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "listClaimedDisputes",
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "List the disputes whose latest claim stands at a status, without login",
+        "security": [],
+        "parameters": [
+          {
+            "name": "claim",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ClaimStatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The public cases.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "maxItems": 100,
+                  "items": {
+                    "$ref": "#/components/schemas/DisputeView"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "description": "For example ?claim=Deciding, the disputes members vote on now. Statuses are at most 30 seconds old; at most 100 disputes."
       }
     },
     "/api/disputes/{disputeId}/response": {
@@ -5921,6 +5962,154 @@
         },
         "deprecated": true
       }
+    },
+    "/api/disputes/{disputeId}/claims": {
+      "post": {
+        "operationId": "claimDisputeShare",
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Claim a split of the disputed milestone's escrow",
+        "description": "A party of the dispute only. Under a community, the claim is a referendum, submitted with the party's session and its decision deposit placed at once; members vote on it once its track's preparation period is over, and if it passes the community's account resolves the dispute. One claim is live at a time (dispute_claim_live); after one ends without passing, either party may claim again. A session opened with a passkey cannot claim (password_session_required). Without a community the claim is a request the operator sees, and a party's newer request replaces its older one. A claim that could not be submitted fails with dispute_claim_failed.",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Operation durably accepted. Poll its ID; acknowledgement is not execution success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationRef"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/CapacityExceeded"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DisputeId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimDisputeShareRequest"
+              }
+            }
+          }
+        },
+        "deprecated": true
+      }
+    },
+    "/api/disputes/{disputeId}/votes": {
+      "post": {
+        "operationId": "voteOnDisputeClaim",
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Vote on the claim being decided",
+        "description": "A proven member only: the client, coordinator or an assigned worker of a project with an approved proposal (voter_not_eligible). Accepted while the dispute's latest claim is Deciding (dispute_claim_not_deciding). A session opened with a passkey cannot vote (password_session_required). A vote the chain does not take fails with dispute_vote_failed.",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Operation durably accepted. Poll its ID; acknowledgement is not execution success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationRef"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/CapacityExceeded"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DisputeId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisputeVoteRequest"
+              }
+            }
+          }
+        },
+        "deprecated": true
+      }
     }
   },
   "components": {
@@ -8717,7 +8906,14 @@
           "ProposalWithdrawn",
           "ProjectEvaluated",
           "CompensationPolicyUpdated",
-          "DisputeResolved"
+          "DisputeResolved",
+          "DisputeClaimSubmitted",
+          "DisputeClaimApproved",
+          "DisputeClaimRejected",
+          "DisputeClaimTimedOut",
+          "DisputeClaimCancelled",
+          "DisputeClaimFailed",
+          "DisputeVoteCast"
         ]
       },
       "DomainEvent": {
@@ -9280,6 +9476,12 @@
           },
           "evidence": {
             "$ref": "#/components/schemas/EvidenceReference"
+          },
+          "workerPercent": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "The share of each of the milestone's payments the payee should get, rounded down; the client gets the rest. Given, the opening also claims it: under a community a referendum, otherwise a request to the operator. Under a community a session opened with a passkey cannot make the claim and the opening fails with password_session_required."
           }
         },
         "examples": [
@@ -9329,7 +9531,9 @@
           "response",
           "proposalRevision",
           "contextEventCursor",
-          "resolution"
+          "resolution",
+          "decider",
+          "claims"
         ],
         "properties": {
           "disputeId": {
@@ -9400,6 +9604,21 @@
                 "type": "null"
               }
             ]
+          },
+          "decider": {
+            "type": "string",
+            "enum": [
+              "Operator",
+              "Community"
+            ],
+            "description": "Who decides the dispute: the operator, through the administrators' resolution, or the community, by referendum on a party's claim."
+          },
+          "claims": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DisputeClaim"
+            },
+            "description": "The parties' claims, newest first. At most one is live under a community."
           }
         }
       },
@@ -10363,6 +10582,12 @@
             "minLength": 1,
             "maxLength": 4000,
             "description": "Nonblank text, 1–4000 UTF-8 bytes; NUL forbidden. References do not require any protocol."
+          },
+          "workerPercent": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "The share of each of the milestone's payments the payee should get, rounded down; the client gets the rest. Given, the opening also claims it: under a community a referendum, otherwise a request to the operator. Under a community a session opened with a passkey cannot make the claim and the opening fails with password_session_required."
           }
         },
         "required": [
@@ -10737,7 +10962,8 @@
                   "$ref": "#/components/schemas/EntityId"
                 },
                 "eventType": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "MilestoneRejected, DisputeOpened, DisputeClaimSubmitted (eventData: workerPercent, claimant, referendum, status, as the claim stands now), DisputeArgumentAdded or DisputeResolved."
                 },
                 "eventData": {
                   "type": "object"
@@ -11256,6 +11482,86 @@
             "minimum": 0,
             "maximum": 100,
             "description": "The share of each of the milestone's payments paid to its payee; the client gets the rest of the milestone's escrow."
+          }
+        }
+      },
+      "ClaimDisputeShareRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "workerPercent"
+        ],
+        "properties": {
+          "workerPercent": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "The share of each of the milestone's payments paid to its payee if the claim passes; the client gets the rest of the milestone's escrow."
+          }
+        }
+      },
+      "DisputeVoteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "aye"
+        ],
+        "properties": {
+          "aye": {
+            "type": "boolean",
+            "description": "For the claim being decided, or against it."
+          }
+        }
+      },
+      "ClaimStatus": {
+        "type": "string",
+        "enum": [
+          "Requested",
+          "Preparing",
+          "Deciding",
+          "Approved",
+          "Rejected",
+          "TimedOut",
+          "Cancelled",
+          "Failed",
+          "Closed"
+        ],
+        "description": "Requested: a request to the operator, who decides without governance. Preparing: the referendum waits out its track's preparation period, the window for the other party to answer. Deciding: members vote. Approved: it passed and its call resolves the dispute. Rejected, TimedOut, Cancelled: it ended without passing; either party may claim again. Failed: it could not be submitted, or its approved call did not resolve the dispute. Closed: the dispute was resolved another way, or a newer request replaced it."
+      },
+      "DisputeClaim": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "workerPercent",
+          "claimant",
+          "submittedAt",
+          "referendum",
+          "status"
+        ],
+        "description": "A party's claim of a split.",
+        "properties": {
+          "workerPercent": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "claimant": {
+            "$ref": "#/components/schemas/AccountId32"
+          },
+          "submittedAt": {
+            "$ref": "#/components/schemas/UnixSeconds"
+          },
+          "referendum": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "The index of the community referendum; null for a request to the operator."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ClaimStatus"
           }
         }
       }

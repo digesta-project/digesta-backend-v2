@@ -252,12 +252,14 @@ pub(crate) async fn prepare(
             milestone_id: request.milestone_id,
             rejected_submission_id: request.rejected_submission_id,
             evidence,
+            worker_percent: request.worker_percent,
         },
         Command::OpenDisputeWithComment(request) => Command::OpenDisputeCommitted {
             project_id: project,
             milestone_id: request.milestone_id,
             rejected_submission_id: request.rejected_submission_id,
             evidence,
+            worker_percent: request.worker_percent,
         },
         Command::RespondDispute { dispute_id, .. } => Command::RespondDisputeCommitted {
             project_id: project,

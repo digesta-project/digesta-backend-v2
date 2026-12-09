@@ -109,4 +109,7 @@ pub(crate) struct State {
     /// The generation of the fork file saved with this state; 0 is `fork.snap`.
     #[serde(default)]
     pub(crate) fork: u64,
+    /// The claims on each dispute.
+    #[serde(default)]
+    pub(crate) claims: std::collections::BTreeMap<protocol::EntityId, provider::Claims>,
 }

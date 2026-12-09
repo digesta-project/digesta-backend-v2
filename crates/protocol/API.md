@@ -131,6 +131,9 @@ API, but clients needing retry safety should always supply one.
 | PUT /api/admin/score-policy | ScorePolicy | SetScorePolicy |
 | PUT /api/admin/compensation-policy | CompensationPolicy | SetCompensationPolicy |
 | POST /api/admin/disputes/{disputeId}/resolution | ResolveDisputeRequest | ResolveDispute; while the Dao has no governance |
+| POST /api/disputes/{disputeId}/claims | ClaimDisputeShareRequest | ClaimDisputeShare; a party of the dispute |
+| POST /api/disputes/{disputeId}/votes | DisputeVoteRequest | VoteOnDisputeClaim; a proven member, while the claim is Deciding |
+| GET /api/disputes?claim={status} | — | Public cases whose latest claim stands at status |
 | POST /api/admin/fund | FundAccountRequest | FundAccount; fixture-only with `ENABLE_MOCK_FUNDING=true` |
 
 Administrator-only typed routes map catalog edits, coordinator promotion, score
@@ -146,6 +149,17 @@ Dao has governance, `dispute_party_cannot_decide` when the deciding account is
 the client or is paid by the decision, and `invalid_dispute_target` when the
 dispute is not the project's open one. A resolved dispute takes no new public
 argument (409 `dispute_resolved`); its private conversation stays open.
+
+No contract runs a claim or a vote: the provider does. Under a community a
+claim is a referendum whose call has the community's account resolve the
+dispute, and the provider records how it ends (`DisputeClaimApproved`,
+`DisputeClaimRejected`, `DisputeClaimTimedOut`, `DisputeClaimCancelled`,
+`DisputeClaimFailed`) and the resolution it causes (`DisputeResolved`) as
+events no command caused. A claim fails with `dispute_party_required` from a
+non-party, `dispute_claim_live` while another is live, `dispute_claim_failed`
+when its referendum could not be submitted, and `password_session_required`
+from a session a passkey opened. A vote fails with `dispute_claim_not_deciding`,
+`voter_not_eligible` or `dispute_vote_failed`.
 The public request never selects a privileged wallet or spoofed origin.
 
 The direct task routes resolve project ownership from provider state and apply the

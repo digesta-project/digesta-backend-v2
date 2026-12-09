@@ -230,6 +230,10 @@ pub struct OpenDisputeRequest {
     pub rejected_submission_id: EntityId,
     /// Opener's argument reference.
     pub evidence: EvidenceReference,
+    /// The opener's claim: the share, from 0 to 100, of each of the
+    /// milestone's payments paid to its payee.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker_percent: Option<u8>,
 }
 
 /// Opening references an immutable argument verified and stored by the adapter.
@@ -248,6 +252,10 @@ pub struct OpenDisputeWithCommentRequest {
     pub rejected_submission_id: EntityId,
     /// Adapter-owned opening argument.
     pub comment_id: EntityId,
+    /// The opener's claim: the share, from 0 to 100, of each of the
+    /// milestone's payments paid to its payee.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker_percent: Option<u8>,
 }
 
 /// A dispute is open until the Dao's dispute resolver decides it.
@@ -279,6 +287,83 @@ pub struct ResolveDisputeRequest {
     /// The share, from 0 to 100, of each of the milestone's payments paid to
     /// its payee; the client gets the rest of the milestone's escrow.
     pub worker_percent: u8,
+}
+
+/// A party's claim on a dispute.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Encode, Decode)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClaimDisputeShareRequest {
+    /// The share, from 0 to 100, of each of the milestone's payments paid to
+    /// its payee; the client would get the rest of the milestone's escrow.
+    pub worker_percent: u8,
+}
+
+/// A member's vote on a dispute's claim.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Encode, Decode)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DisputeVoteRequest {
+    /// For the claim, or against it.
+    pub aye: bool,
+}
+
+/// Who decides a dispute.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum DisputeDecider {
+    /// The operator, while the Dao has no governance.
+    #[default]
+    Operator,
+    /// The members of the Dao's community, by referendum on a claim.
+    Community,
+}
+
+/// Where a claim stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Encode, Decode)]
+pub enum ClaimStatus {
+    /// A request to the operator.
+    Requested,
+    /// A referendum whose members may not vote yet: the window for the
+    /// other side to answer.
+    Preparing,
+    /// A referendum the members vote on.
+    Deciding,
+    /// The members passed it; the dispute resolves with it.
+    Approved,
+    /// It did not pass in its decision period.
+    Rejected,
+    /// It never started deciding.
+    TimedOut,
+    /// Cancelled on the chain.
+    Cancelled,
+    /// Its referendum could not be submitted or started, or its decision
+    /// did not apply.
+    Failed,
+    /// The dispute was resolved otherwise.
+    Closed,
+}
+
+impl ClaimStatus {
+    /// Whether the claim may still decide the dispute: a dispute has at most
+    /// one such claim.
+    #[must_use]
+    pub const fn is_live(self) -> bool {
+        matches!(self, Self::Requested | Self::Preparing | Self::Deciding)
+    }
+}
+
+/// A claim on a dispute.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DisputeClaim {
+    /// The share claimed, from 0 to 100.
+    pub worker_percent: u8,
+    /// The party who claimed it.
+    pub claimant: AccountId32,
+    /// When it was claimed.
+    pub submitted_at: UnixSeconds,
+    /// Its community referendum, if it has one.
+    pub referendum: Option<u32>,
+    /// Where it stands.
+    pub status: ClaimStatus,
 }
 
 /// The counterparty's single append-only intervention.
@@ -330,6 +415,12 @@ pub struct Dispute {
     pub context_event_cursor: u64,
     /// The decision, once the dispute is resolved.
     pub resolution: Option<DisputeResolution>,
+    /// Who decides it. Not stored by the contracts.
+    #[serde(default)]
+    pub decider: DisputeDecider,
+    /// Its claims, the latest first. Not stored by the contracts.
+    #[serde(default)]
+    pub claims: Vec<DisputeClaim>,
 }
 
 /// A dispute as the Project contract stores it: the decision is part of the
@@ -431,6 +522,8 @@ impl Decode for Dispute {
             proposal_revision: stored.proposal_revision,
             context_event_cursor: stored.context_event_cursor,
             resolution,
+            decider: DisputeDecider::Operator,
+            claims: Vec::new(),
         })
     }
 }

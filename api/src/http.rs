@@ -150,7 +150,7 @@ fn marketplace_routes() -> Router<Arc<App>> {
             "/api/completion-submissions/{submissionId}/rejection",
             post(command),
         )
-        .route("/api/disputes", post(command))
+        .route("/api/disputes", get(crate::disputes::list).post(command))
         .route(
             "/api/disputes/{disputeId}",
             get(crate::disputes::public_case),
@@ -160,6 +160,8 @@ fn marketplace_routes() -> Router<Arc<App>> {
             get(crate::disputes::conversations::presentation),
         )
         .route("/api/disputes/{disputeId}/response", post(command))
+        .route("/api/disputes/{disputeId}/claims", post(command))
+        .route("/api/disputes/{disputeId}/votes", post(command))
         .route(
             "/api/disputes/{disputeId}/arguments",
             get(crate::disputes::conversations::arguments)
@@ -267,6 +269,7 @@ fn is_public_case(request: &Request) -> bool {
                 matches!(
                     path.as_str(),
                     "/api/platform"
+                        | "/api/disputes"
                         | "/api/disputes/{disputeId}"
                         | "/api/disputes/{disputeId}/presentation"
                         | "/api/disputes/{disputeId}/arguments"
@@ -841,6 +844,12 @@ async fn command(
                 json(&headers, &body)?,
             )
             .await?
+        }
+        "/api/disputes/{disputeId}/claims" => {
+            crate::disputes::claim(&app, id("disputeId")?, json(&headers, &body)?).await?
+        }
+        "/api/disputes/{disputeId}/votes" => {
+            crate::disputes::vote(&app, id("disputeId")?, json(&headers, &body)?).await?
         }
         "/api/disputes/{disputeId}/response" => {
             crate::disputes::response(&app, id("disputeId")?, json(&headers, &body)?).await?

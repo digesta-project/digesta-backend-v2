@@ -350,6 +350,22 @@ impl Chain {
         }
     }
 
+    /// The disputes whose latest claim stands at `status`.
+    pub(crate) fn claimed_disputes(
+        &self,
+        status: protocol::ClaimStatus,
+    ) -> Result<Vec<EntityId>, Error> {
+        match self {
+            Self::Kreivo(chain) => chain.claimed_disputes(status),
+            #[cfg(test)]
+            // The fake chain keeps no claims.
+            Self::Fake(_) => {
+                let _ = status;
+                Ok(Vec::new())
+            }
+        }
+    }
+
     /// A deposit `account` may read.
     pub(crate) async fn deposit(
         &self,

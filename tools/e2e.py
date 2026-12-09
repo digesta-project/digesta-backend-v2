@@ -412,6 +412,7 @@ def exercise_dispute(base, admin_password, _api):
                 "the operator decided a dispute the community governs")
         require(anonymous.request("GET", f"/api/disputes/{dispute_id}")["dispute"]["status"] == "Open",
                 "a refused decision closed the dispute")
+        decide_by_referendum(anonymous, client, coordinator, worker, dispute_id, project_path)
         return
     # The operator decides while the Dao has no governance: 37 % of the
     # coordinator's fee of 100 and the worker's budget of 900, and the rest of
@@ -468,6 +469,78 @@ def exercise_dispute(base, admin_password, _api):
     for case_id, percent in ((dispute_id, 37), (second_dispute, 100)):
         case = anonymous.request("GET", f"/api/disputes/{case_id}")
         require(case["dispute"]["resolution"]["workerPercent"] == percent, "a dispute lost its decision")
+def claim_reaches(anonymous, dispute_id, statuses, timeout=300):
+    """The dispute once its latest claim stands at one of `statuses`. The
+    provider looks at referenda every 30 seconds."""
+    deadline = time.monotonic() + timeout
+    while True:
+        dispute = anonymous.request("GET", f"/api/disputes/{dispute_id}")["dispute"]
+        latest = dispute["claims"][0]["status"] if dispute["claims"] else None
+        if latest in statuses:
+            return dispute
+        require(time.monotonic() < deadline, f"the claim stayed {latest}, not {statuses}")
+        time.sleep(3)
+
+
+def decide_by_referendum(anonymous, client, coordinator, worker, dispute_id, project_path):
+    """The community decides: the members reject the client's claim of 0 %,
+    then pass the coordinator's claim of 37 %."""
+    claims = f"/api/disputes/{dispute_id}/claims"
+    votes = f"/api/disputes/{dispute_id}/votes"
+    case = anonymous.request("GET", f"/api/disputes/{dispute_id}")["dispute"]
+    require(case["decider"] == "Community" and case["claims"] == [], "the case does not say the community decides")
+    worker.request("POST", claims, {"workerPercent": 100}, 403)
+    client.command("POST", claims, {"workerPercent": 0})
+    again = coordinator.command("POST", claims, {"workerPercent": 50}, expected_outcome="Failed")
+    require(again["receipt"]["outcome"]["code"] == "dispute_claim_live", "two claims ran at once")
+    early = worker.command("POST", votes, {"aye": False}, expected_outcome="Failed")
+    require(early["receipt"]["outcome"]["code"] == "dispute_claim_not_deciding", "a vote came before the decision")
+    claim_reaches(anonymous, dispute_id, {"Deciding"})
+    listed = anonymous.request("GET", "/api/disputes?claim=Deciding")
+    require(any(item["dispute"]["disputeId"] == dispute_id for item in listed), "the listing misses the claim")
+    outsider = Client(anonymous.base)
+    outsider.authenticate("/api/auth/register", {"username": "voter" + secrets.token_hex(8),
+                                                 "password": secrets.token_urlsafe(24), "displayName": "Outsider"})
+    refused = outsider.command("POST", votes, {"aye": True}, expected_outcome="Failed")
+    require(refused["receipt"]["outcome"]["code"] == "voter_not_eligible", "an unproven member voted")
+    worker.command("POST", votes, {"aye": False})
+    rejected = claim_reaches(anonymous, dispute_id, {"Rejected", "Failed", "TimedOut", "Cancelled"})
+    require(rejected["claims"][0]["status"] == "Rejected" and rejected["status"] == "Open",
+            f"the rejected claim ended {rejected['claims'][0]['status']}")
+
+    coordinator.command("POST", claims, {"workerPercent": 37})
+    claim_reaches(anonymous, dispute_id, {"Deciding"})
+    for member in (coordinator, worker):
+        member.command("POST", votes, {"aye": True})
+    approved = claim_reaches(anonymous, dispute_id, {"Approved", "Failed", "Closed"})
+    require(approved["claims"][0]["status"] == "Approved", f"the claim ended {approved['claims'][0]['status']}")
+    deadline = time.monotonic() + 90
+    while anonymous.request("GET", f"/api/disputes/{dispute_id}")["dispute"]["status"] != "Resolved":
+        require(time.monotonic() < deadline, "the approved claim did not resolve the dispute")
+        time.sleep(3)
+    balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in (client, coordinator, worker)]
+    require(balances == [8630, 37, 333], f"the community's split paid {balances}")
+    case = anonymous.request("GET", f"/api/disputes/{dispute_id}")["dispute"]
+    require(case["resolution"]["workerPercent"] == 37, "the dispute does not show the community's decision")
+    late = client.command("POST", claims, {"workerPercent": 10}, expected_outcome="Failed")
+    require(late["receipt"]["outcome"]["code"] == "invalid_dispute_target", "a resolved dispute took a claim")
+    deadline = time.monotonic() + 60
+    while True:
+        kinds, cursor = set(), 0
+        while True:
+            page = client.request("GET", f"/api/notifications?after={cursor}")
+            kinds |= {item["event"]["kind"] for item in page["notifications"]}
+            if not page["notifications"] or page["nextCursor"] == cursor:
+                break
+            cursor = page["nextCursor"]
+        if {"DisputeClaimRejected", "DisputeClaimApproved", "DisputeResolved"} <= kinds:
+            break
+        require(time.monotonic() < deadline, f"the client was told only {sorted(kinds)}")
+        time.sleep(3)
+    project = client.request("GET", project_path)
+    require(project["activeDisputeId"] is None, "the project stayed disputed")
+
+
 def exercise_multi_milestone(base, admin_password, _api):
     """Legacy-sized teams, with the approved all-skills and weekly-capacity rules."""
     admin = Client(base)

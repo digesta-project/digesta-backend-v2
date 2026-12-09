@@ -90,6 +90,74 @@ impl State {
     }
 }
 
+/// Where a community referendum stands, from `CommunityReferenda`'s
+/// `ReferendumInfoFor`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Referendum {
+    /// Voting is open. It decides once its decision deposit is placed and
+    /// its track's preparation period has passed.
+    Ongoing {
+        /// Whether its decision deposit is placed.
+        deposit: bool,
+        /// Whether it is deciding.
+        deciding: bool,
+    },
+    /// Passed at this relay-chain block; its call is scheduled to run after.
+    Approved {
+        /// The block it passed at.
+        since: u32,
+    },
+    /// Did not pass by the end of its decision period.
+    Rejected,
+    /// Cancelled by an origin allowed to.
+    Cancelled,
+    /// Never started deciding before its timeout.
+    TimedOut,
+    /// Killed by an origin allowed to.
+    Killed,
+}
+
+impl Referendum {
+    /// Read from `ReferendumInfoFor`'s value as scales renders it in JSON:
+    /// an externally tagged enum.
+    pub(crate) fn from_json(value: &serde_json::Value) -> Result<Self> {
+        let unexpected = || Error::Decode(format!("referendum info {value}"));
+        let (variant, fields) = match value {
+            serde_json::Value::String(variant) => (variant.as_str(), &serde_json::Value::Null),
+            serde_json::Value::Object(map) if map.len() == 1 => map
+                .iter()
+                .next()
+                .map(|(variant, fields)| (variant.as_str(), fields))
+                .ok_or_else(unexpected)?,
+            _ => return Err(unexpected()),
+        };
+        let present = |field: &str| {
+            fields
+                .get(field)
+                .map(|value| !value.is_null())
+                .ok_or_else(unexpected)
+        };
+        Ok(match variant {
+            "Ongoing" => Self::Ongoing {
+                deposit: present("decision_deposit")?,
+                deciding: present("deciding")?,
+            },
+            "Approved" => Self::Approved {
+                since: fields
+                    .get(0)
+                    .and_then(serde_json::Value::as_u64)
+                    .and_then(|since| u32::try_from(since).ok())
+                    .ok_or_else(unexpected)?,
+            },
+            "Rejected" => Self::Rejected,
+            "Cancelled" => Self::Cancelled,
+            "TimedOut" => Self::TimedOut,
+            "Killed" => Self::Killed,
+            _ => return Err(unexpected()),
+        })
+    }
+}
+
 impl Receipt {
     /// The index of the community referendum this transaction submitted.
     #[must_use]

@@ -185,6 +185,44 @@ impl Mock<'_> {
             .await
     }
 
+    /// The community referendum `index` at the head, if there is one.
+    pub async fn referendum(&self, index: u32) -> Result<Option<crate::Referendum>> {
+        let pallet = "CommunityReferenda";
+        self.0
+            .run(async move |state| {
+                let fork = state.fork()?;
+                let metadata = state.sube.metadata();
+                let entry = metadata
+                    .pallet_by_name(pallet)
+                    .ok_or_else(|| Error::Decode(format!("no {pallet} pallet")))?;
+                let key = StorageKey::build_with_registry(
+                    &metadata.registry,
+                    entry,
+                    "ReferendumInfoFor",
+                    &[index.to_string()],
+                )?;
+                let fork = fork.borrow();
+                let Some(bytes) = fork.storage(fork.head_index(), None, &key.key()) else {
+                    return Ok(None);
+                };
+                let value =
+                    serde_json::to_value(sube::Value::new(&bytes, key.ty, &metadata.registry))
+                        .map_err(|error| Error::Decode(error.to_string()))?;
+                crate::Referendum::from_json(&value).map(Some)
+            })
+            .await
+    }
+
+    /// The relay-chain block the head was built on: Kreivo's clock for
+    /// referenda.
+    pub async fn relay_block(&self) -> Result<u32> {
+        let bytes = self
+            .storage_value("ParachainSystem".into(), "LastRelayChainBlockNumber".into())
+            .await?
+            .ok_or_else(|| Error::Decode("no relay-chain block number".into()))?;
+        u32::decode(&mut &bytes[..]).map_err(|error| Error::Decode(error.to_string()))
+    }
+
     /// The memberships of `community` that `account` holds at the head: the
     /// items of the community's collection in `CommunityMemberships` it owns,
     /// which [`Chain::vote`] names.

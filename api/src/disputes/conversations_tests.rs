@@ -136,6 +136,8 @@ async fn dispute_threads_are_immutable_public_or_private_and_survive_restart() -
             proposal_revision: project.proposals[0].revision,
             context_event_cursor: 0,
             resolution: None,
+            decider: protocol::DisputeDecider::Operator,
+            claims: Vec::new(),
         },
         milestone: project.proposals[0].milestones[0].clone(),
     };

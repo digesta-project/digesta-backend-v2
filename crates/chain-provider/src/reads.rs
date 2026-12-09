@@ -115,6 +115,21 @@ pub(crate) fn skill_requests(
         .filter(|request| origin == root || request.requester == origin)
         .collect())
 }
+/// The disputes whose latest claim stands at `status`, as last seen.
+pub(crate) fn claimed(state: &State, status: ClaimStatus) -> Vec<EntityId> {
+    state
+        .claims
+        .iter()
+        .filter(|(_, entry)| {
+            entry
+                .claims
+                .last()
+                .is_some_and(|claim| claim.status == status)
+        })
+        .map(|(id, _)| *id)
+        .collect()
+}
+
 /// The account that decides the Dao's disputes: its governance, or its
 /// operator while it has none.
 pub(crate) fn dispute_resolver(
@@ -141,10 +156,21 @@ pub(crate) fn dispute(
     id: EntityId,
 ) -> Result<CoreDisputeView> {
     let mut facts = facts::read(reader, state)?;
-    let dispute = facts
+    let mut dispute = facts
         .disputes
         .remove(&id)
         .ok_or_else(|| refused(ApiError::domain("dispute_not_found")))?;
+    // The contracts keep neither who decides nor the claims.
+    dispute.decider = if dispute_resolver(reader, state)? == state.shell.info.root_account {
+        DisputeDecider::Operator
+    } else {
+        DisputeDecider::Community
+    };
+    dispute.claims = state
+        .claims
+        .get(&id)
+        .map(|entry| entry.claims.iter().rev().cloned().collect())
+        .unwrap_or_default();
     let milestone = facts
         .projects
         .remove(&dispute.project_id)

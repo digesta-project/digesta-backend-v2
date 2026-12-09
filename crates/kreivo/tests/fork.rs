@@ -13,8 +13,8 @@
 use std::error::Error;
 
 use kreivo::{
-    Authority, Chain, DeviceKey, DryRun, InvalidTransaction, Key, Origin, Receipt, UserId,
-    ValidityError, Weight, message,
+    Authority, Chain, DeviceKey, DryRun, InvalidTransaction, Key, Origin, Receipt, Referendum,
+    UserId, ValidityError, Weight, message,
 };
 use parity_scale_codec::Decode;
 use protocol::provider_core::{
@@ -1047,6 +1047,13 @@ async fn members_decide_by_referendum_what_the_community_account_calls() -> Outc
         .await?;
     succeeded(&submitted)?;
     let referendum = submitted.referendum().ok_or("no referendum index")?;
+    assert_eq!(
+        mock.referendum(referendum).await?,
+        Some(Referendum::Ongoing {
+            deposit: false,
+            deciding: false
+        })
+    );
     succeeded(
         &world
             .chain
@@ -1071,8 +1078,18 @@ async fn members_decide_by_referendum_what_the_community_account_calls() -> Outc
 
     // The fork's clock moves only with the blocks it builds: build them
     // until the referendum passes and its call runs.
+    assert!(matches!(
+        mock.referendum(referendum).await?,
+        Some(Referendum::Ongoing { deposit: true, .. })
+    ));
     for _ in 0..20 {
         if exists().await? {
+            // Kreivo counts a referendum's time in relay-chain blocks.
+            let Some(Referendum::Approved { since }) = mock.referendum(referendum).await? else {
+                return Err("the call ran without an approved referendum".into());
+            };
+            assert!(since <= mock.relay_block().await?);
+            assert_eq!(mock.referendum(referendum + 1_000).await?, None);
             return Ok(());
         }
         mock.advance(2).await?;

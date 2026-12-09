@@ -55,6 +55,16 @@ calls `Provider` directly: registration, login, password changes and passkeys.
   the offer. The community is registered with the track of the
   configuration, and the community's account becomes the Dao's governance,
   so the community's referenda decide disputes.
+- **Claims.** The provider, not a contract, runs a claim on a dispute and a
+  vote on it, with the origin's session key. Under a community a claim
+  submits a referendum whose call has the community's account call the
+  Project's `resolve_dispute`, and places its decision deposit. The claims
+  are part of the saved state. Every tick the provider reads the referenda
+  of disputes not yet resolved, records each claim's end and a resolution
+  the community made as events, and saves the pair. A claim seen approved
+  whose call has still not resolved the dispute at a later look, more than
+  two relay blocks after the approval, is `Failed`, and `Approved` again if
+  the dispute is resolved later.
 - **Sessions.** A fork's clock moves six seconds with every block, so a
   session's 150 relay blocks would pass in 150 transactions. The provider
   cancels the removal the chain schedules and ends each session itself, 15

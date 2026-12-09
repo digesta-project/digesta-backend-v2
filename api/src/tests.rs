@@ -1479,6 +1479,7 @@ async fn only_client_and_assigned_coordinator_can_cancel_or_dispute() -> TestRes
             milestone_id: EntityId::from_bytes([7; 16]),
             rejected_submission_id: EntityId::from_bytes([6; 16]),
             evidence: EvidenceReference::new("https://example.test/reason".to_owned())?,
+            worker_percent: None,
         }),
     ] {
         operations::authorize(&app, &client, &command).await?;

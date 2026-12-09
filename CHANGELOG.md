@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- A party claims a share of a disputed milestone's escrow with
+  `POST /api/disputes/{disputeId}/claims`, or with `workerPercent` in the
+  opening (#88). Under a community the claim is a referendum, submitted with
+  the party's session and its decision deposit placed at once; proven members
+  vote on it with `POST /api/disputes/{disputeId}/votes`, and
+  `GET /api/disputes?claim=Deciding` lists the claims being decided. If it
+  passes, the community's account resolves the dispute. Without a community a
+  claim is a request the operator sees. A dispute shows `decider` and its
+  `claims`, and the provider notifies the parties of each claim's end and of a
+  resolution the community made. The end-to-end scenarios run the community
+  with a short track, `KREIVO_COMMUNITY_TRACK`.
 - On a fork with `KREIVO_COMMUNITY`, the community's account is the Dao's
   governance from the first start, so it decides disputes and the
   operator's `POST /api/admin/disputes/{disputeId}/resolution` fails with

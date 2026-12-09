@@ -360,6 +360,7 @@ pub(super) async fn case_fixture()
         milestone_id: c.project.proposals[0].milestones[0].milestone_id,
         rejected_submission_id: submission,
         evidence: EvidenceReference::new("https://example.test/opening".into())?,
+        worker_percent: None,
     });
     let id = operations::enqueue(&c.app, &c.owner, request, None)
         .await?
@@ -399,6 +400,8 @@ pub(super) async fn case_fixture()
             proposal_revision: 1,
             context_event_cursor: 0,
             resolution: None,
+            decider: protocol::DisputeDecider::Operator,
+            claims: Vec::new(),
         },
         milestone: milestone.clone(),
     };

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceRepository": "git@github.com:digesta-project/contracts.git",
-  "sourceCommit": "39ca972730222330e1eac9a5ca782a2cc728ba2d",
+  "sourceCommit": "243831cfd8010346cc18a0da6273e0cc44afc737",
   "contractToolchain": {
     "ink": "5.1.1",
     "rust": "1.88.0",

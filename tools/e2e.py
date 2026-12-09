@@ -489,9 +489,11 @@ def exercise_dispute(base, admin_password, _api):
     for case_id, percent in ((dispute_id, 37), (second_dispute, 100)):
         case = anonymous.request("GET", f"/api/disputes/{case_id}")
         require(case["dispute"]["resolution"]["workerPercent"] == percent, "a dispute lost its decision")
-def claim_reaches(anonymous, dispute_id, statuses, timeout=300):
+def claim_reaches(anonymous, dispute_id, statuses, timeout=900):
     """The dispute once its latest claim stands at one of `statuses`. The
-    provider looks at referenda every 30 seconds."""
+    provider looks at referenda every 30 seconds, and a referendum's periods
+    pass only once the wall clock catches up with the fork's, which each
+    transaction moves six seconds."""
     deadline = time.monotonic() + timeout
     while True:
         dispute = anonymous.request("GET", f"/api/disputes/{dispute_id}")["dispute"]
@@ -517,7 +519,8 @@ def decide_by_referendum(anonymous, client, coordinator, worker, dispute_id, pro
     require(early["receipt"]["outcome"]["code"] == "dispute_claim_not_deciding", "a vote came before the decision")
     claim_reaches(anonymous, dispute_id, {"Deciding"})
     listed = anonymous.request("GET", "/api/disputes?claim=Deciding")
-    require(any(item["dispute"]["disputeId"] == dispute_id for item in listed), "the listing misses the claim")
+    require([item["disputeId"] for item in listed] == [dispute_id]
+            and listed[0]["claims"][0]["status"] == "Deciding", "the listing misses the claim")
     outsider = Client(anonymous.base)
     outsider.authenticate("/api/auth/register", {"username": "voter" + secrets.token_hex(8),
                                                  "password": secrets.token_urlsafe(24), "displayName": "Outsider"})

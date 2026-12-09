@@ -1571,16 +1571,18 @@ impl Provider {
             .map_err(Error::Provider)
     }
 
-    /// The disputes whose latest claim stands at `status`, as the provider
-    /// last saw it: at most a tick old.
+    /// Up to 100 disputes whose latest claim stands at `status`, as the
+    /// provider last saw it: at most a tick old.
     ///
     /// # Errors
     /// Fails while the provider is stopped.
-    pub fn claimed_disputes(
+    pub async fn claimed_disputes(
         &self,
         status: protocol::ClaimStatus,
-    ) -> Result<Vec<protocol::EntityId>, Error> {
-        Ok(reads::claimed(&*self.current()?, status))
+    ) -> Result<Vec<protocol::Dispute>, Error> {
+        self.read(move |reader, state| reads::claimed(reader, state, status))
+            .await
+            .map_err(Error::Provider)
     }
 
     /// The router of the wallet's private interface, for requests made in

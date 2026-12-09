@@ -115,9 +115,40 @@ pub(crate) fn skill_requests(
         .filter(|request| origin == root || request.requester == origin)
         .collect())
 }
-/// The disputes whose latest claim stands at `status`, as last seen.
-pub(crate) fn claimed(state: &State, status: ClaimStatus) -> Vec<EntityId> {
-    state
+
+/// Who decides the Dao's disputes.
+fn decider(reader: &mut kreivo::Reader<'_>, state: &State) -> Result<DisputeDecider> {
+    Ok(
+        if dispute_resolver(reader, state)? == state.shell.info.root_account {
+            DisputeDecider::Operator
+        } else {
+            DisputeDecider::Community
+        },
+    )
+}
+
+/// Fill in what the contracts do not keep: who decides, and the claims,
+/// newest first.
+fn with_claims(state: &State, decider: DisputeDecider, dispute: &mut Dispute) {
+    dispute.decider = decider;
+    dispute.claims = state
+        .claims
+        .get(&dispute.dispute_id)
+        .map(|entry| entry.claims.iter().rev().cloned().collect())
+        .unwrap_or_default();
+}
+
+/// The most disputes [`claimed`] returns.
+const MAX_CLAIMED: usize = 100;
+
+/// Up to [`MAX_CLAIMED`] disputes whose latest claim stands at `status`, as
+/// last seen.
+pub(crate) fn claimed(
+    reader: &mut kreivo::Reader<'_>,
+    state: &State,
+    status: ClaimStatus,
+) -> Result<Vec<Dispute>> {
+    let ids: Vec<EntityId> = state
         .claims
         .iter()
         .filter(|(_, entry)| {
@@ -127,7 +158,21 @@ pub(crate) fn claimed(state: &State, status: ClaimStatus) -> Vec<EntityId> {
                 .is_some_and(|claim| claim.status == status)
         })
         .map(|(id, _)| *id)
-        .collect()
+        .take(MAX_CLAIMED)
+        .collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut facts = facts::read(reader, state)?;
+    let decider = decider(reader, state)?;
+    Ok(ids
+        .into_iter()
+        .filter_map(|id| facts.disputes.remove(&id))
+        .map(|mut dispute| {
+            with_claims(state, decider, &mut dispute);
+            dispute
+        })
+        .collect())
 }
 
 /// The account that decides the Dao's disputes: its governance, or its
@@ -155,34 +200,41 @@ pub(crate) fn dispute(
     state: &State,
     id: EntityId,
 ) -> Result<CoreDisputeView> {
+    cases(reader, state, &[id])?
+        .pop()
+        .ok_or_else(|| refused(ApiError::domain("dispute_not_found")))
+}
+
+/// The disputes with these IDs that exist, and their milestones, from one
+/// read of the contracts.
+pub(crate) fn cases(
+    reader: &mut kreivo::Reader<'_>,
+    state: &State,
+    ids: &[EntityId],
+) -> Result<Vec<CoreDisputeView>> {
     let mut facts = facts::read(reader, state)?;
-    let mut dispute = facts
-        .disputes
-        .remove(&id)
-        .ok_or_else(|| refused(ApiError::domain("dispute_not_found")))?;
-    // The contracts keep neither who decides nor the claims.
-    dispute.decider = if dispute_resolver(reader, state)? == state.shell.info.root_account {
-        DisputeDecider::Operator
-    } else {
-        DisputeDecider::Community
-    };
-    dispute.claims = state
-        .claims
-        .get(&id)
-        .map(|entry| entry.claims.iter().rev().cloned().collect())
-        .unwrap_or_default();
-    let milestone = facts
-        .projects
-        .remove(&dispute.project_id)
-        .and_then(|project| {
-            project
-                .proposals
-                .into_iter()
-                .flat_map(|proposal| proposal.milestones)
-                .find(|milestone| milestone.milestone_id == dispute.milestone_id)
-        })
-        .ok_or_else(|| refused(ApiError::unavailable()))?;
-    Ok(CoreDisputeView { dispute, milestone })
+    let decider = decider(reader, state)?;
+    let mut cases = Vec::new();
+    for id in ids {
+        let Some(mut dispute) = facts.disputes.remove(id) else {
+            continue;
+        };
+        with_claims(state, decider, &mut dispute);
+        let milestone = facts
+            .projects
+            .get(&dispute.project_id)
+            .and_then(|project| {
+                project
+                    .proposals
+                    .iter()
+                    .flat_map(|proposal| &proposal.milestones)
+                    .find(|milestone| milestone.milestone_id == dispute.milestone_id)
+                    .cloned()
+            })
+            .ok_or_else(|| refused(ApiError::unavailable()))?;
+        cases.push(CoreDisputeView { dispute, milestone });
+    }
+    Ok(cases)
 }
 pub(crate) fn bramp_deposit(
     reader: &mut kreivo::Reader<'_>,

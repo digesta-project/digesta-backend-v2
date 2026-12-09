@@ -8,7 +8,6 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use kreivo::{Authority, Key, Referendum, message};
-use parity_scale_codec::Encode;
 use protocol::provider_core::CoreDisputeView;
 use protocol::{
     ClaimStatus, DisputeClaim, DomainEventKind, EntityId, OperationId, OperationReceipt,
@@ -195,27 +194,65 @@ impl Provider {
 
     /// Refresh the claims of `dispute` in `state` from their referenda, so
     /// that a check reads the chain as it is now.
-    async fn refresh(&self, state: &mut State, case: &CoreDisputeView) -> Result<(), Error> {
-        let Some(entry) = state.claims.get_mut(&case.dispute.dispute_id) else {
-            return Ok(());
+    /// Each change is recorded as an event for the parties, in `state`, so
+    /// that whoever saves it first sends it. Whether anything changed.
+    async fn refresh(
+        &self,
+        state: &mut State,
+        case: &CoreDisputeView,
+        at: UnixSeconds,
+    ) -> Result<bool, Error> {
+        let id = case.dispute.dispute_id;
+        let Some(entry) = state.claims.get_mut(&id) else {
+            return Ok(false);
         };
         let mock = self.0.chain.mock();
         let relay_block = mock.relay_block().await?;
         let resolved = case.dispute.resolution.is_some();
+        let mut events = Vec::new();
         for claim in &mut entry.claims {
             let Some(index) = claim.referendum else {
                 continue;
             };
-            if claim.status.is_live() || claim.status == ClaimStatus::Approved {
-                claim.status = status_of(
-                    mock.referendum(index).await?,
-                    claim.status,
-                    resolved,
-                    relay_block,
-                );
+            // A failed claim is read again: its call may still run.
+            if !(claim.status.is_live()
+                || matches!(claim.status, ClaimStatus::Approved | ClaimStatus::Failed))
+            {
+                continue;
+            }
+            let previous = claim.status;
+            claim.status = status_of(
+                mock.referendum(index).await?,
+                previous,
+                resolved,
+                relay_block,
+            );
+            if claim.status != previous {
+                events.push((index, previous, claim.status));
             }
         }
-        Ok(())
+        let changed = !events.is_empty();
+        for (referendum, previous, status) in events {
+            let Some(kind) = claim_event(status) else {
+                continue;
+            };
+            state.shell.record(
+                event_id(&[
+                    b"referendum",
+                    &referendum.to_le_bytes(),
+                    format!("{previous:?}-{status:?}").as_bytes(),
+                ]),
+                case.dispute.project_id,
+                Effect {
+                    kind,
+                    entity_id: Some(id),
+                    recipients: parties(case),
+                    allocated_task_id: None,
+                },
+                at,
+            )?;
+        }
+        Ok(changed)
     }
 
     /// The referendum proposal that has the community's account resolve
@@ -260,6 +297,7 @@ impl Provider {
         origin: Account,
         passkey: bool,
         case: &CoreDisputeView,
+        at: UnixSeconds,
         percent: u8,
     ) -> Result<Result<Plan, &'static str>, Error> {
         let dispute = case.dispute.dispute_id;
@@ -275,7 +313,7 @@ impl Provider {
         if passkey {
             return Ok(Err(PASSWORD_SESSION));
         }
-        self.refresh(state, case).await?;
+        self.refresh(state, case, at).await?;
         if state
             .claims
             .get(&dispute)
@@ -301,6 +339,7 @@ impl Provider {
         origin: Account,
         passkey: bool,
         case: &CoreDisputeView,
+        at: UnixSeconds,
         aye: bool,
     ) -> Result<Result<Plan, &'static str>, Error> {
         let Some(community) = self.governing(state).await? else {
@@ -309,7 +348,7 @@ impl Provider {
         if passkey {
             return Ok(Err(PASSWORD_SESSION));
         }
-        self.refresh(state, case).await?;
+        self.refresh(state, case, at).await?;
         let deciding = state
             .claims
             .get(&case.dispute.dispute_id)
@@ -386,6 +425,22 @@ impl Provider {
                 community,
                 proposal,
             } => {
+                // A claim whose referendum was not submitted shows as failed.
+                let failed = |state: &mut State| {
+                    state
+                        .claims
+                        .entry(dispute)
+                        .or_default()
+                        .claims
+                        .push(DisputeClaim {
+                            worker_percent: percent,
+                            claimant,
+                            submitted_at: at,
+                            referendum: None,
+                            status: ClaimStatus::Failed,
+                        });
+                    Ok(Err(CLAIM_FAILED))
+                };
                 let submitted = match chain
                     .submit_referendum(authority.clone(), community, proposal)
                     .await
@@ -396,14 +451,14 @@ impl Provider {
                             self.unless_definite(error, "a referendum's inclusion is unknown");
                         if definite(&error) {
                             tracing::error!(%error, %dispute, "a claim's referendum was refused");
-                            return Ok(Err(CLAIM_FAILED));
+                            return failed(state);
                         }
                         return Err(error.into());
                     }
                 };
                 if let Some(failure) = &submitted.failure {
                     tracing::error!(failure, %dispute, "a claim's referendum failed");
-                    return Ok(Err(CLAIM_FAILED));
+                    return failed(state);
                 }
                 let referendum = submitted
                     .referendum()
@@ -497,7 +552,14 @@ impl Provider {
                     return self.refuse(original, pending, "dispute_not_found").await;
                 };
                 let plan = self
-                    .plan_claim(&mut state, origin, passkey, &case, request.worker_percent)
+                    .plan_claim(
+                        &mut state,
+                        origin,
+                        passkey,
+                        &case,
+                        at,
+                        request.worker_percent,
+                    )
                     .await?;
                 (case, plan, DomainEventKind::DisputeClaimSubmitted)
             }
@@ -510,7 +572,7 @@ impl Provider {
                     return self.refuse(original, pending, "dispute_not_found").await;
                 };
                 let plan = self
-                    .plan_vote(&mut state, origin, passkey, &case, request.aye)
+                    .plan_vote(&mut state, origin, passkey, &case, at, request.aye)
                     .await?;
                 (case, plan, DomainEventKind::DisputeVoteCast)
             }
@@ -591,11 +653,22 @@ impl Provider {
             Authority::Key(key) => key.account(),
         };
         let sent = match self
-            .plan_claim(state, origin, passkey, &case, percent)
-            .await?
+            .plan_claim(state, origin, passkey, &case, at, percent)
+            .await
         {
-            Ok(plan) => self.send(state, authority, plan, at).await?,
-            Err(code) => Err(code),
+            Ok(Ok(plan)) => self.send(state, authority, plan, at).await,
+            Ok(Err(code)) => Ok(Err(code)),
+            Err(error) => Err(error),
+        };
+        // The opening landed: an error that left the chain as it was makes
+        // the claim fail, not the opening.
+        let sent = match sent {
+            Ok(sent) => sent,
+            Err(error) if !self.stopped() => {
+                tracing::error!(%error, %dispute, "the opening's claim could not be made");
+                Err(CLAIM_FAILED)
+            }
+            Err(error) => return Err(error),
         };
         let kind = match sent {
             Ok(()) => DomainEventKind::DisputeClaimSubmitted,
@@ -635,40 +708,18 @@ impl Provider {
         let at = UnixSeconds::new(self.chain_ms().await? / 1000);
         let operator = state.shell.info.root_account;
         let mut changed = false;
-        for id in watched {
-            let Some(case) = self.case(id).await? else {
-                continue;
-            };
-            let before: Vec<ClaimStatus> = state.claims[&id]
-                .claims
-                .iter()
-                .map(|claim| claim.status)
-                .collect();
-            self.refresh(&mut state, &case).await?;
+        let cases = self
+            .read(move |reader, state| reads::cases(reader, state, &watched))
+            .await
+            .map_err(Error::Provider)?;
+        for case in cases {
+            let id = case.dispute.dispute_id;
+            changed |= self.refresh(&mut state, &case, at).await?;
             let entry = state
                 .claims
                 .get_mut(&id)
                 .ok_or(Error::Invariant("a watched dispute lost its claims"))?;
             let mut events = Vec::new();
-            for (claim, previous) in entry.claims.iter().zip(before) {
-                if claim.status != previous {
-                    changed = true;
-                    if let (Some(kind), Some(referendum)) =
-                        (claim_event(claim.status), claim.referendum)
-                    {
-                        events.push((
-                            event_id(&[
-                                b"referendum",
-                                &referendum.to_le_bytes(),
-                                &kind.encode(),
-                                format!("{previous:?}").as_bytes(),
-                            ]),
-                            kind,
-                            parties(&case),
-                        ));
-                    }
-                }
-            }
             if let Some(resolution) = &case.dispute.resolution {
                 for claim in &mut entry.claims {
                     if claim.status.is_live() {

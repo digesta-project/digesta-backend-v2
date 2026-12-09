@@ -149,24 +149,19 @@ pub(crate) struct Listing {
     claim: protocol::ClaimStatus,
 }
 
-/// The most disputes one listing returns.
-const MAX_LISTED: usize = 100;
-
 /// The disputes whose latest claim stands at a status, such as those the
-/// members vote on now.
+/// members vote on now: the cases without their milestones, which
+/// `GET /api/disputes/{disputeId}` adds.
 pub(crate) async fn list(
     State(app): State<Arc<App>>,
     axum::extract::Query(listing): axum::extract::Query<Listing>,
-) -> Result<Json<Vec<DisputeView>>, Error> {
-    let ids = app
+) -> Result<Json<Vec<protocol::Dispute>>, Error> {
+    let disputes = app
         .chain
         .claimed_disputes(listing.claim)
+        .await
         .map_err(crate::auth::chain_error)?;
-    let mut views = Vec::new();
-    for id in ids.into_iter().take(MAX_LISTED) {
-        views.push(public_read(&app, id).await?);
-    }
-    Ok(Json(views))
+    Ok(Json(disputes))
 }
 
 pub(crate) mod conversations;

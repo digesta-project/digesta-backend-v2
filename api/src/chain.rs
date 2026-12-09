@@ -351,12 +351,12 @@ impl Chain {
     }
 
     /// The disputes whose latest claim stands at `status`.
-    pub(crate) fn claimed_disputes(
+    pub(crate) async fn claimed_disputes(
         &self,
         status: protocol::ClaimStatus,
-    ) -> Result<Vec<EntityId>, Error> {
+    ) -> Result<Vec<protocol::Dispute>, Error> {
         match self {
-            Self::Kreivo(chain) => chain.claimed_disputes(status),
+            Self::Kreivo(chain) => chain.claimed_disputes(status).await,
             #[cfg(test)]
             // The fake chain keeps no claims.
             Self::Fake(_) => {

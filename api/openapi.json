@@ -2903,14 +2903,14 @@
         ],
         "responses": {
           "200": {
-            "description": "The public cases.",
+            "description": "The cases.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "maxItems": 100,
                   "items": {
-                    "$ref": "#/components/schemas/DisputeView"
+                    "$ref": "#/components/schemas/Dispute"
                   }
                 }
               }
@@ -2923,7 +2923,7 @@
             "$ref": "#/components/responses/BadRequest"
           }
         },
-        "description": "For example ?claim=Deciding, the disputes members vote on now. Statuses are at most 30 seconds old; at most 100 disputes."
+        "description": "For example ?claim=Deciding, the disputes members vote on now. Statuses are at most 30 seconds old. Each item is the case without its milestone, which GET /api/disputes/{disputeId} adds; at most 100."
       }
     },
     "/api/disputes/{disputeId}/response": {

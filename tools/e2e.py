@@ -108,7 +108,7 @@ class Client:
                 require((operation.get("receipt") is None) != (operation.get("taskResult") is None),
                         "finality must have exactly one real result source")
                 receipt = operation.get("receipt") or operation.get("taskResult")
-                require(receipt["outcome"]["type"] == expected_outcome,
+                require(expected_outcome is None or receipt["outcome"]["type"] == expected_outcome,
                         f"expected {expected_outcome}, got {receipt['outcome'].get('type')}: "
                         f"{receipt['outcome'].get('code')}")
                 return operation
@@ -527,11 +527,20 @@ def decide_by_referendum(anonymous, client, coordinator, worker, dispute_id, pro
     refused = outsider.command("POST", votes, {"aye": True}, expected_outcome="Failed")
     require(refused["receipt"]["outcome"]["code"] == "voter_not_eligible", "an unproven member voted")
     worker.command("POST", votes, {"aye": False})
-    rejected = claim_reaches(anonymous, dispute_id, {"Rejected", "Failed", "TimedOut", "Cancelled"})
-    require(rejected["claims"][0]["status"] == "Rejected" and rejected["status"] == "Open",
-            f"the rejected claim ended {rejected['claims'][0]['status']}")
-
-    coordinator.command("POST", claims, {"workerPercent": 37})
+    # The coordinator claims until the rejection lets it: a claim, not the
+    # provider's watch, is then most likely the first to see the rejection.
+    deadline = time.monotonic() + 900
+    while True:
+        attempt = coordinator.command("POST", claims, {"workerPercent": 37}, expected_outcome=None)
+        outcome = attempt["receipt"]["outcome"]
+        if outcome["type"] == "Success":
+            break
+        require(outcome["code"] == "dispute_claim_live" and time.monotonic() < deadline,
+                f"the second claim failed with {outcome.get('code')}")
+        time.sleep(2)
+    rejected = anonymous.request("GET", f"/api/disputes/{dispute_id}")["dispute"]
+    require(rejected["claims"][1]["status"] == "Rejected" and rejected["status"] == "Open",
+            f"the first claim ended {rejected['claims'][1]['status']}")
     claim_reaches(anonymous, dispute_id, {"Deciding"})
     for member in (coordinator, worker):
         member.command("POST", votes, {"aye": True})

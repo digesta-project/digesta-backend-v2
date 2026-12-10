@@ -96,6 +96,12 @@ fn status_of(
     }
 }
 
+/// Whether a claim at `previous` takes `status` from its referendum: a
+/// failed claim only becomes approved, when its call ran after all.
+fn moves(previous: ClaimStatus, status: ClaimStatus) -> bool {
+    status != previous && (previous != ClaimStatus::Failed || status == ClaimStatus::Approved)
+}
+
 /// The event of a claim that reached `status`, if it has one.
 const fn claim_event(status: ClaimStatus) -> Option<DomainEventKind> {
     match status {
@@ -130,6 +136,26 @@ fn proven(facts: &facts::Facts, account: Account) -> bool {
                         .any(|assignment| assignment.worker == account)
             })
     })
+}
+
+/// An event the chain caused, not yet recorded.
+pub(super) struct Seen {
+    operation: OperationId,
+    project: EntityId,
+    effect: Effect,
+}
+
+/// Record the events in `seen` in `state`.
+fn record(state: &mut State, seen: Vec<Seen>, at: UnixSeconds) -> Result<(), Error> {
+    for Seen {
+        operation,
+        project,
+        effect,
+    } in seen
+    {
+        state.shell.record(operation, project, effect, at)?;
+    }
+    Ok(())
 }
 
 /// What a claim or a vote will send, once its checks passed.
@@ -193,14 +219,15 @@ impl Provider {
     }
 
     /// Refresh the claims of `dispute` in `state` from their referenda, so
-    /// that a check reads the chain as it is now.
-    /// Each change is recorded as an event for the parties, in `state`, so
-    /// that whoever saves it first sends it. Whether anything changed.
+    /// that a check reads the chain as it is now. Each change adds its event
+    /// for the parties to `seen`, to be recorded once no receipt is pending:
+    /// a receipt is completed against the events before it. Whether
+    /// anything changed.
     async fn refresh(
         &self,
         state: &mut State,
         case: &CoreDisputeView,
-        at: UnixSeconds,
+        seen: &mut Vec<Seen>,
     ) -> Result<bool, Error> {
         let id = case.dispute.dispute_id;
         let Some(entry) = state.claims.get_mut(&id) else {
@@ -209,48 +236,46 @@ impl Provider {
         let mock = self.0.chain.mock();
         let relay_block = mock.relay_block().await?;
         let resolved = case.dispute.resolution.is_some();
-        let mut events = Vec::new();
+        let mut changed = false;
         for claim in &mut entry.claims {
             let Some(index) = claim.referendum else {
                 continue;
             };
-            // A failed claim is read again: its call may still run.
+            // A failed claim is read again, since its approved call may
+            // still run; it can only become approved.
             if !(claim.status.is_live()
                 || matches!(claim.status, ClaimStatus::Approved | ClaimStatus::Failed))
             {
                 continue;
             }
             let previous = claim.status;
-            claim.status = status_of(
+            let status = status_of(
                 mock.referendum(index).await?,
                 previous,
                 resolved,
                 relay_block,
             );
-            if claim.status != previous {
-                events.push((index, previous, claim.status));
-            }
-        }
-        let changed = !events.is_empty();
-        for (referendum, previous, status) in events {
-            let Some(kind) = claim_event(status) else {
+            if !moves(previous, status) {
                 continue;
-            };
-            state.shell.record(
-                event_id(&[
-                    b"referendum",
-                    &referendum.to_le_bytes(),
-                    format!("{previous:?}-{status:?}").as_bytes(),
-                ]),
-                case.dispute.project_id,
-                Effect {
-                    kind,
-                    entity_id: Some(id),
-                    recipients: parties(case),
-                    allocated_task_id: None,
-                },
-                at,
-            )?;
+            }
+            claim.status = status;
+            changed = true;
+            if let Some(kind) = claim_event(status) {
+                seen.push(Seen {
+                    operation: event_id(&[
+                        b"referendum",
+                        &index.to_le_bytes(),
+                        format!("{previous:?}-{status:?}").as_bytes(),
+                    ]),
+                    project: case.dispute.project_id,
+                    effect: Effect {
+                        kind,
+                        entity_id: Some(id),
+                        recipients: parties(case),
+                        allocated_task_id: None,
+                    },
+                });
+            }
         }
         Ok(changed)
     }
@@ -297,7 +322,7 @@ impl Provider {
         origin: Account,
         passkey: bool,
         case: &CoreDisputeView,
-        at: UnixSeconds,
+        seen: &mut Vec<Seen>,
         percent: u8,
     ) -> Result<Result<Plan, &'static str>, Error> {
         let dispute = case.dispute.dispute_id;
@@ -313,7 +338,7 @@ impl Provider {
         if passkey {
             return Ok(Err(PASSWORD_SESSION));
         }
-        self.refresh(state, case, at).await?;
+        self.refresh(state, case, seen).await?;
         if state
             .claims
             .get(&dispute)
@@ -339,7 +364,7 @@ impl Provider {
         origin: Account,
         passkey: bool,
         case: &CoreDisputeView,
-        at: UnixSeconds,
+        seen: &mut Vec<Seen>,
         aye: bool,
     ) -> Result<Result<Plan, &'static str>, Error> {
         let Some(community) = self.governing(state).await? else {
@@ -348,7 +373,7 @@ impl Provider {
         if passkey {
             return Ok(Err(PASSWORD_SESSION));
         }
-        self.refresh(state, case, at).await?;
+        self.refresh(state, case, seen).await?;
         let deciding = state
             .claims
             .get(&case.dispute.dispute_id)
@@ -460,9 +485,12 @@ impl Provider {
                     tracing::error!(failure, %dispute, "a claim's referendum failed");
                     return failed(state);
                 }
-                let referendum = submitted
-                    .referendum()
-                    .ok_or(Error::Invariant("a submitted referendum has no index"))?;
+                // Without its index the referendum cannot be followed: it
+                // stays on the chain, undecided, until it times out.
+                let Some(referendum) = submitted.referendum() else {
+                    tracing::error!(%dispute, "a submitted referendum has no index");
+                    return failed(state);
+                };
                 let status = match chain
                     .place_decision_deposit(authority.clone(), referendum)
                     .await
@@ -542,6 +570,7 @@ impl Provider {
         let origin = pending.call().origin;
         let at = pending.inputs().now;
         let mut state = (*original).clone();
+        let mut seen = Vec::new();
         let (dispute, planned, kind) = match &pending.call().command {
             ProviderCommand::ClaimDisputeShare {
                 dispute_id,
@@ -557,7 +586,7 @@ impl Provider {
                         origin,
                         passkey,
                         &case,
-                        at,
+                        &mut seen,
                         request.worker_percent,
                     )
                     .await?;
@@ -572,7 +601,7 @@ impl Provider {
                     return self.refuse(original, pending, "dispute_not_found").await;
                 };
                 let plan = self
-                    .plan_vote(&mut state, origin, passkey, &case, at, request.aye)
+                    .plan_vote(&mut state, origin, passkey, &case, &mut seen, request.aye)
                     .await?;
                 (case, plan, DomainEventKind::DisputeVoteCast)
             }
@@ -613,6 +642,7 @@ impl Provider {
             allocated_task_id: None,
         });
         let receipt = state.shell.complete(pending, transition)?;
+        record(&mut state, seen, at)?;
         self.commit(state, sends).await?;
         if let Some(guard) = unsaved {
             guard.disarm();
@@ -652,15 +682,17 @@ impl Provider {
             Authority::Session { account, .. } => *account,
             Authority::Key(key) => key.account(),
         };
+        // A new dispute has no earlier claims to see end.
+        let mut seen = Vec::new();
         let sent = match self
-            .plan_claim(state, origin, passkey, &case, at, percent)
+            .plan_claim(state, origin, passkey, &case, &mut seen, percent)
             .await
         {
             Ok(Ok(plan)) => self.send(state, authority, plan, at).await,
             Ok(Err(code)) => Ok(Err(code)),
             Err(error) => Err(error),
         };
-        // The opening landed: an error that left the chain as it was makes
+        // The opening landed: an error that did not stop the provider makes
         // the claim fail, not the opening.
         let sent = match sent {
             Ok(sent) => sent,
@@ -677,6 +709,7 @@ impl Provider {
                 DomainEventKind::DisputeClaimFailed
             }
         };
+        record(state, seen, at)?;
         state.shell.record(
             event_id(&[b"opening-claim", dispute.as_bytes()]),
             case.dispute.project_id,
@@ -714,7 +747,9 @@ impl Provider {
             .map_err(Error::Provider)?;
         for case in cases {
             let id = case.dispute.dispute_id;
-            changed |= self.refresh(&mut state, &case, at).await?;
+            let mut seen = Vec::new();
+            changed |= self.refresh(&mut state, &case, &mut seen).await?;
+            record(&mut state, seen, at)?;
             let entry = state
                 .claims
                 .get_mut(&id)
@@ -773,7 +808,18 @@ fn definite_error(error: &Error) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{APPLIED_WITHIN, ClaimStatus, Referendum, event_id, status_of};
+    use super::{APPLIED_WITHIN, ClaimStatus, Referendum, event_id, moves, status_of};
+
+    #[test]
+    fn a_failed_claim_only_becomes_approved() {
+        use ClaimStatus::{Approved, Deciding, Failed, Rejected, TimedOut};
+        assert!(moves(Failed, Approved));
+        // A deposit that failed leaves a referendum that times out later.
+        assert!(!moves(Failed, TimedOut));
+        assert!(!moves(Failed, Failed));
+        assert!(moves(Deciding, Rejected));
+        assert!(!moves(Deciding, Deciding));
+    }
 
     #[test]
     fn a_referendum_says_where_its_claim_stands() {

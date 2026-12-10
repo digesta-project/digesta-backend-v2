@@ -50,8 +50,8 @@ is more than about three weeks behind. The snapshot file must stay at
 `KREIVO_SNAPSHOT` even when the API resumes from `data/chain`.
 
 - **Keep the three together.** The PostgreSQL volume `adapter-postgres-data`,
-  `data/chain` and the derivation secret describe one marketplace, and so does
-  `KREIVO_COMMUNITY` (4242 unless set). Losing the secret locks every account;
+  `data/chain` and the derivation secret describe one marketplace, and so do
+  `KREIVO_COMMUNITY` (4242 unless set) and `KREIVO_COMMUNITY_GOVERNANCE`. Losing the secret locks every account;
   resetting one store without the others leaves an API that refuses to start
   or accounts that cannot log in. For a fresh environment, use a new directory
   **and** remove the volume (`docker compose -f tools/compose.yaml down -v`),

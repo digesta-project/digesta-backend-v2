@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## v0.4.0 (2026-12-10)
+
+Upgrading from v0.3.0: the contracts change, so start a fresh environment:
+remove `data/chain` and the PostgreSQL volume together, as
+`docs/operations.md` says; the secrets may stay. Nothing carries over. A community no longer
+governs by default: with Compose's `KREIVO_COMMUNITY=4242` it pays fees, and
+a coordinator who is not on the project decides disputes. Set
+`KREIVO_COMMUNITY_GOVERNANCE=true` before the first start for referenda
+instead.
 
 - A coordinator who is not on a project resolves its dispute with
   `POST /api/disputes/{disputeId}/resolution`, once the other party has

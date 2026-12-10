@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- A coordinator who is not on a project resolves its dispute with
+  `POST /api/disputes/{disputeId}/resolution`, once the other party has
+  responded or three days have passed since the opening (#97). Anyone on the
+  project (its client, its coordinator, a worker assigned to any milestone)
+  gets `dispute_party_cannot_decide`; a coordinator too early
+  `dispute_answer_pending`. `GET /api/disputes?status=Open` lists the open
+  cases. The administrators' route stays, and decides as the operator.
+- The community's account becomes the Dao's governance only with
+  `KREIVO_COMMUNITY_GOVERNANCE=true`; under governance only its referenda
+  decide disputes. By default a community only pays fees. The contracts
+  change (digesta-project/contracts#26): a fork saved before needs a new fork
+  and database.
+
 ## v0.3.0 (2026-12-10)
 
 Upgrading from v0.2.x: v0.3.0 is a new deployment; set it up from the start

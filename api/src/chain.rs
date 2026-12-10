@@ -350,17 +350,17 @@ impl Chain {
         }
     }
 
-    /// The disputes whose latest claim stands at `status`.
-    pub(crate) async fn claimed_disputes(
+    /// The disputes `listing` selects.
+    pub(crate) async fn disputes(
         &self,
-        status: protocol::ClaimStatus,
+        listing: chain_provider::DisputeListing,
     ) -> Result<Vec<protocol::Dispute>, Error> {
         match self {
-            Self::Kreivo(chain) => chain.claimed_disputes(status).await,
+            Self::Kreivo(chain) => chain.disputes(listing).await,
             #[cfg(test)]
-            // The fake chain keeps no claims.
+            // The fake chain lists no disputes.
             Self::Fake(_) => {
-                let _ = status;
+                let _ = listing;
                 Ok(Vec::new())
             }
         }

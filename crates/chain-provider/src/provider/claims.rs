@@ -739,7 +739,7 @@ impl Provider {
         }
         let mut state = (*current).clone();
         let at = UnixSeconds::new(self.chain_ms().await? / 1000);
-        let operator = state.shell.info.root_account;
+        let community = state.community.map(community_account);
         let mut changed = false;
         let cases = self
             .read(move |reader, state| reads::cases(reader, state, &watched))
@@ -763,8 +763,8 @@ impl Provider {
                 }
                 entry.settled = true;
                 changed = true;
-                // The operator's decision has its command's event.
-                if resolution.decided_by != operator {
+                // Only a referendum's decision lacks its command's event.
+                if community.is_some_and(|account| resolution.decided_by == account) {
                     let mut recipients = parties(&case);
                     recipients.extend(
                         case.milestone

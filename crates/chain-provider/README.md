@@ -53,8 +53,9 @@ calls `Provider` directly: registration, login, password changes and passkeys.
   only with the one it was set up with. The setup needs a snapshot in which
   Kreivo's declared capacity for usage subscriptions, if any, has room for
   the offer. The community is registered with the track of the
-  configuration, and the community's account becomes the Dao's governance,
-  so the community's referenda decide disputes.
+  configuration. With governance in the configuration, the community's
+  account also becomes the Dao's governance, so only its referenda decide
+  disputes; governance needs a community.
 - **Claims.** The provider, not a contract, runs a claim on a dispute and a
   vote on it, with the origin's session key. Under a community a claim
   submits a referendum whose call has the community's account call the

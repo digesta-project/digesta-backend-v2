@@ -457,6 +457,7 @@ fn domain_error(code: &str) -> Result<&'static str, Error> {
         "dispute_response_forbidden" => Ok("dispute_response_forbidden"),
         "dispute_already_answered" => Ok("dispute_already_answered"),
         "dispute_resolver_required" => Ok("dispute_resolver_required"),
+        "dispute_answer_pending" => Ok("dispute_answer_pending"),
         "dispute_party_cannot_decide" => Ok("dispute_party_cannot_decide"),
         "score_overflow" => Ok("score_overflow"),
         "invalid_review_state" => Err(Error::Invariant("invalid_review_state")),

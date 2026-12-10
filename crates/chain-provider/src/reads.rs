@@ -138,41 +138,47 @@ fn with_claims(state: &State, decider: DisputeDecider, dispute: &mut Dispute) {
         .unwrap_or_default();
 }
 
-/// The most disputes [`claimed`] returns.
-const MAX_CLAIMED: usize = 100;
+/// The most disputes [`listed`] returns.
+const MAX_LISTED: usize = 100;
 
-/// Up to [`MAX_CLAIMED`] disputes whose latest claim stands at `status`, as
-/// last seen.
-pub(crate) fn claimed(
+/// Up to [`MAX_LISTED`] disputes that `listing` selects, newest first.
+pub(crate) fn listed(
     reader: &mut kreivo::Reader<'_>,
     state: &State,
-    status: ClaimStatus,
+    listing: crate::DisputeListing,
 ) -> Result<Vec<Dispute>> {
-    let ids: Vec<EntityId> = state
-        .claims
-        .iter()
-        .filter(|(_, entry)| {
+    if let crate::DisputeListing::Claim(status) = listing {
+        // Claims are known without reading the contracts.
+        let claimed = state.claims.values().any(|entry| {
             entry
                 .claims
                 .last()
                 .is_some_and(|claim| claim.status == status)
-        })
-        .map(|(id, _)| *id)
-        .take(MAX_CLAIMED)
-        .collect();
-    if ids.is_empty() {
-        return Ok(Vec::new());
+        });
+        if !claimed {
+            return Ok(Vec::new());
+        }
     }
-    let mut facts = facts::read(reader, state)?;
+    let facts = facts::read(reader, state)?;
     let decider = decider(reader, state)?;
-    Ok(ids
-        .into_iter()
-        .filter_map(|id| facts.disputes.remove(&id))
-        .map(|mut dispute| {
-            with_claims(state, decider, &mut dispute);
-            dispute
+    let mut disputes: Vec<Dispute> = facts
+        .disputes
+        .into_values()
+        .filter(|dispute| match listing {
+            crate::DisputeListing::Claim(status) => state
+                .claims
+                .get(&dispute.dispute_id)
+                .and_then(|entry| entry.claims.last())
+                .is_some_and(|claim| claim.status == status),
+            crate::DisputeListing::Status(status) => dispute.status == status,
         })
-        .collect())
+        .collect();
+    disputes.sort_by_key(|dispute| std::cmp::Reverse(dispute.opened_at));
+    disputes.truncate(MAX_LISTED);
+    for dispute in &mut disputes {
+        with_claims(state, decider, dispute);
+    }
+    Ok(disputes)
 }
 
 /// The account that decides the Dao's disputes: its governance, or its

@@ -130,10 +130,11 @@ API, but clients needing retry safety should always supply one.
 | DELETE /api/admin/catalog/{kind}/{id} | — | DeleteCatalogEntry; kind is Role or Skill |
 | PUT /api/admin/score-policy | ScorePolicy | SetScorePolicy |
 | PUT /api/admin/compensation-policy | CompensationPolicy | SetCompensationPolicy |
-| POST /api/admin/disputes/{disputeId}/resolution | ResolveDisputeRequest | ResolveDispute; while the Dao has no governance |
+| POST /api/admin/disputes/{disputeId}/resolution | ResolveDisputeRequest | ResolveDispute as the operator; while the Dao has no governance |
+| POST /api/disputes/{disputeId}/resolution | ResolveDisputeRequest | ResolveDispute as the caller: a coordinator off the project, once answered |
 | POST /api/disputes/{disputeId}/claims | ClaimDisputeShareRequest | ClaimDisputeShare; a party of the dispute |
 | POST /api/disputes/{disputeId}/votes | DisputeVoteRequest | VoteOnDisputeClaim; a proven member, while the claim is Deciding |
-| GET /api/disputes?claim={status} | — | Public cases whose latest claim stands at status |
+| GET /api/disputes?status={status} or ?claim={status} | — | Public cases at a status, or whose latest claim stands at one |
 | POST /api/admin/fund | FundAccountRequest | FundAccount; fixture-only with `ENABLE_MOCK_FUNDING=true` |
 
 Administrator-only typed routes map catalog edits, coordinator promotion, score
@@ -144,9 +145,11 @@ A resolution pays each of the disputed milestone's payments `workerPercent` of
 its amount, rounded down, and the client the rest of the milestone's escrow.
 The dispute and the milestone become `Resolved`, `Dispute.resolution` holds the
 decision, the event `DisputeResolved` notifies the participants, and the project
-continues. The contracts refuse it with `dispute_resolver_required` once the
-Dao has governance, `dispute_party_cannot_decide` when the deciding account is
-the client or is paid by the decision, and `invalid_dispute_target` when the
+continues. The contracts refuse it with `dispute_resolver_required` from an
+account that is neither the operator nor in coordinator mode, or from a
+coordinator once the Dao has governance; `dispute_answer_pending` from a
+coordinator before the other party responded or three days passed;
+`dispute_party_cannot_decide` from anyone on the project; and `invalid_dispute_target` when the
 dispute is not the project's open one. A resolved dispute takes no new public
 argument (409 `dispute_resolved`); its private conversation stays open.
 

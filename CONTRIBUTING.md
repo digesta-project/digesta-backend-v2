@@ -57,8 +57,9 @@ just fork kreivo-41144847.snap
 
 It brings a copy of the snapshot's clock to today with the `catch_up` example
 of `kreivo` (16 to 24 seconds per day of age), runs the fork tests of `kreivo`,
-`chain-provider` and `api`, and runs the end-to-end scenarios twice: as they
-are, and with `KREIVO_COMMUNITY=4242`. The scenarios start their own PostgreSQL
+`chain-provider` and `api`, and runs the end-to-end scenarios twice, as they
+are and with `KREIVO_COMMUNITY=4242`, then the dispute scenario once more with
+`KREIVO_COMMUNITY_GOVERNANCE=true`. `--scenario` picks scenarios to run. The scenarios start their own PostgreSQL
 and API and cover the marketplace's flows, seeding the development accounts, a
 passkey login after a restart (with the `soft_passkey` example of `api`, which
 the fork tests build), and a command whose save fails, after which the API

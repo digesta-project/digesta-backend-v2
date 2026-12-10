@@ -116,6 +116,8 @@ pub(crate) struct ChainConfig {
     pub(crate) community: Option<u16>,
     /// The referendum track that community starts with.
     pub(crate) track: chain_provider::Track,
+    /// Whether that community's referenda decide disputes.
+    pub(crate) governance: bool,
     /// A fake chain in place of the fork.
     #[cfg(test)]
     pub(crate) fake: Option<std::sync::Arc<crate::tests::FakeChain>>,
@@ -150,6 +152,14 @@ impl ChainConfig {
                         })?
                 }
                 Err(_) => chain_provider::Track::default(),
+            },
+            governance: match env::var("KREIVO_COMMUNITY_GOVERNANCE").as_deref() {
+                Ok("true") => true,
+                Ok("false") | Err(_) => false,
+                Ok(_) => {
+                    tracing::error!("KREIVO_COMMUNITY_GOVERNANCE is true or false");
+                    return Err(Error::Config);
+                }
             },
             #[cfg(test)]
             fake: None,
@@ -316,6 +326,7 @@ impl App {
                 operator_user: config.admin_username.to_ascii_lowercase(),
                 community: chain.community,
                 track: chain.track,
+                governance: chain.governance,
             },
             chain,
             device.as_ref(),

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceRepository": "git@github.com:digesta-project/contracts.git",
-  "sourceCommit": "243831cfd8010346cc18a0da6273e0cc44afc737",
+  "sourceCommit": "1eaa4faba8dc19924450bad4053935960f7d5fa6",
   "contractToolchain": {
     "ink": "5.1.1",
     "rust": "1.88.0",
@@ -10,13 +10,13 @@
   },
   "contracts": {
     "project": {
-      "artifactSha256": "77b0dc92b1025d8740f586fa5327e9ad6af539ef868f9eb985a13d117f8de2ed",
-      "wasmBlake2b256": "0x59d8f046283f83830bd64ebcea41ff6dbb29d6dafd0a74f7a01aafb12701637c",
+      "artifactSha256": "9e299f44b22ca29e5567181e43b40de7d9be5f19a862eed459fa28d47a74e055",
+      "wasmBlake2b256": "0x667178a5fe994226811f38c6d855f653bfb7261645a8dc67ddca8246afc57727",
       "staticBufferBytes": 294912
     },
     "dao": {
-      "artifactSha256": "9e6539c00dcdd415388bf7e03a9b91e09b9247cdd6e0bc0763f7bc629bc2175e",
-      "wasmBlake2b256": "0xf4a750ad19e9d12beb0efffdbb5bcc3ce59d945b9474b970ac7136c489169d36",
+      "artifactSha256": "71ceb756b0f4ebdd63ca004ae89261486b463303df5d2f42c4cc76b2f279224b",
+      "wasmBlake2b256": "0x712ad6ea3b5f596c6e9ab2d0f67286479096dca912f95b965d8e39aa69c39461",
       "staticBufferBytes": 294912
     }
   },

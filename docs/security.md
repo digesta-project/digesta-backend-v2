@@ -26,10 +26,13 @@ ordered per account and idempotent; sessions can be revoked; notifications go
 to their recipients only; and Compose keeps PostgreSQL on a private network.
 The bootstrap administrator's commands run as the Dao's operator, which
 decides disputes until the Dao has a governance account, which on a fork with
-`KREIVO_COMMUNITY` is the community's from the first start: it can split a
-disputed milestone's escrow between the payees and the client, but the
-contracts refuse it as the decider of a project that pays it or whose client it
-is. None of this makes a compromised host or API process harmless: the API holds
+`KREIVO_COMMUNITY_GOVERNANCE=true` is the community's from the first start.
+Until then, any account in coordinator mode may also decide a dispute, once
+the other party has responded or three days have passed since the opening;
+the operator promotes coordinators and cannot demote them. A decision splits
+the disputed milestone's escrow between the payees and the client, and the
+contracts refuse it from anyone on the project: its client, its coordinator
+and every worker assigned to it. None of this makes a compromised host or API process harmless: the API holds
 every live session key. With one, it can submit a referendum whose call
 does anything the community's account may, including moving its funds, and
 vote for it. On the fork's community track a referendum passes with ayes
@@ -51,8 +54,9 @@ remain, to be closed on Kreivo's side:
   claimant votes aye and the other party nay, the tie passes at the end of
   the decision period unless others vote.
 
-Once the community decides disputes, only a claim that passes resolves one:
-the operator has no fallback, and the project stays frozen until then. There is no live-chain execution, production TLS,
+Once the community governs, only a claim that passes resolves a dispute:
+neither the operator nor a coordinator can, and the project stays frozen
+until then. There is no live-chain execution, production TLS,
 workload identity, verified backup regime or key-management design yet. The
 end-to-end scenarios check the API's log, responses and SSE for the secrets
 they generate.

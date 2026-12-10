@@ -211,6 +211,17 @@ def exercise_project_brief(client, coordinator, worker, outsider, project_path):
             "descriptive budget changed available funds")
 
 
+def notified(actor):
+    """Every event the actor has been notified of, oldest first."""
+    events, cursor = [], 0
+    while True:
+        page = actor.request("GET", f"/api/notifications?after={cursor}")
+        events += [item["event"] for item in page["notifications"]]
+        if not page["notifications"] or page["nextCursor"] == cursor:
+            return events
+        cursor = page["nextCursor"]
+
+
 def prepare_single(base, admin_password, milestones=1):
     admin = Client(base)
     admin.authenticate("/api/auth/login", {"username": "admin", "password": admin_password})
@@ -405,7 +416,7 @@ def exercise_dispute(base, admin_password, _api):
     resolution_path = f"/api/admin/disputes/{dispute_id}/resolution"
     client.request("POST", resolution_path, {"workerPercent": 37}, 403)
     admin.request("POST", resolution_path, {"workerPercent": 101}, 400)
-    if os.environ.get("KREIVO_COMMUNITY"):
+    if os.environ.get("KREIVO_COMMUNITY_GOVERNANCE") == "true":
         # The community's referenda decide in the operator's place.
         refused = admin.command("POST", resolution_path, {"workerPercent": 37}, expected_outcome="Failed")
         require(refused["receipt"]["outcome"]["code"] == "dispute_resolver_required",
@@ -426,18 +437,45 @@ def exercise_dispute(base, admin_password, _api):
             and [(c["workerPercent"], c["status"], c["referendum"]) for c in case["claims"]]
             == [(30, "Requested", None), (60, "Requested", None), (20, "Closed", None)],
             f"the requests stand as {case['claims']}")
-    # The operator decides while the Dao has no governance: 37 % of the
-    # coordinator's fee of 100 and the worker's budget of 900, and the rest of
-    # the milestone's 1000 back to the client, who paid 2000 for both.
-    admin.command("POST", resolution_path, {"workerPercent": 37})
+    # A coordinator off the project decides while the Dao has no governance,
+    # once the other party answered: 37 % of the coordinator's fee of 100 and
+    # the worker's budget of 900, and the rest of the milestone's 1000 back to
+    # the client, who paid 2000 for both.
+    decide = f"/api/disputes/{dispute_id}/resolution"
+    password = secrets.token_urlsafe(24)
+    deciders = []
+    for name in ("decider", "outsider"):
+        actor = Client(base)
+        actor.authenticate("/api/auth/register", {"username": name + secrets.token_hex(4),
+                                                  "password": password, "displayName": name})
+        deciders.append(actor)
+    decider, outsider = deciders
+    decider.command("POST", "/api/workers", {
+        "displayName": "decider", "qualifications": {"roleIds": [3], "skillIds": [1]},
+        "calendar": {"defaultWeeklyMinutes": 600, "overrides": []},
+    })
+    admin.command("POST", "/api/admin/coordinators", {"account": decider.session["accountId"]})
+    decider.command("PUT", "/api/workers/me/mode", {"mode": "Coordinator"})
+    anonymous.request("POST", decide, {"workerPercent": 37}, 401)
+    for actor, code in ((decider, "dispute_answer_pending"), (outsider, "dispute_resolver_required"),
+                        (coordinator, "dispute_party_cannot_decide"), (worker, "dispute_party_cannot_decide"),
+                        (client, "dispute_party_cannot_decide")):
+        refused = actor.command("POST", decide, {"workerPercent": 37}, expected_outcome="Failed")
+        require(refused["receipt"]["outcome"]["code"] == code,
+                f"expected {code}, got {refused['receipt']['outcome'].get('code')}")
+    listed = anonymous.request("GET", "/api/disputes?status=Open")
+    require([item["disputeId"] for item in listed] == [dispute_id], "the open disputes are not listed")
+    anonymous.request("GET", "/api/disputes?status=Open&claim=Requested", expected=400)
+    coordinator.command("POST", f"/api/disputes/{dispute_id}/response", {"evidence": reference})
+    decider.command("POST", decide, {"workerPercent": 37})
+    require(anonymous.request("GET", "/api/disputes?status=Open") == [], "a resolved dispute is listed open")
     balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in (client, coordinator, worker)]
     require(balances == [8630, 37, 333], f"the split paid {balances}")
     case = anonymous.request("GET", f"/api/disputes/{dispute_id}")
     resolution = case["dispute"]["resolution"]
     require(case["dispute"]["status"] == "Resolved" and resolution["workerPercent"] == 37,
             "the dispute does not show its decision")
-    require(resolution["decidedBy"] not in (client.session["accountId"], coordinator.session["accountId"]),
-            "a party decided the dispute")
+    require(resolution["decidedBy"] == decider.session["accountId"], "the coordinator did not decide")
     require(case["milestone"]["status"] == "Resolved" and not case["milestone"]["frozen"],
             "the milestone stayed disputed")
     deadline = time.monotonic() + 60
@@ -445,6 +483,10 @@ def exercise_dispute(base, admin_password, _api):
         require(time.monotonic() < deadline, "the decision left requests open")
         time.sleep(3)
         case = anonymous.request("GET", f"/api/disputes/{dispute_id}")
+    # The watcher, which closed the requests, does not tell of the decision again.
+    resolved = [event for event in notified(client)
+                if event["kind"] == "DisputeResolved" and event["entityId"] == dispute_id]
+    require(len(resolved) == 1, f"the client was told of the decision {len(resolved)} times")
     project = client.request("GET", project_path)
     second = project["proposals"][0]["milestones"][1]
     require(project["activeDisputeId"] is None and not project["completed"]
@@ -558,13 +600,7 @@ def decide_by_referendum(anonymous, client, coordinator, worker, dispute_id, pro
     require(late["receipt"]["outcome"]["code"] == "invalid_dispute_target", "a resolved dispute took a claim")
     deadline = time.monotonic() + 60
     while True:
-        kinds, cursor = set(), 0
-        while True:
-            page = client.request("GET", f"/api/notifications?after={cursor}")
-            kinds |= {item["event"]["kind"] for item in page["notifications"]}
-            if not page["notifications"] or page["nextCursor"] == cursor:
-                break
-            cursor = page["nextCursor"]
+        kinds = {event["kind"] for event in notified(client)}
         if {"DisputeClaimRejected", "DisputeClaimApproved", "DisputeResolved"} <= kinds:
             break
         require(time.monotonic() < deadline, f"the client was told only {sorted(kinds)}")
@@ -1149,10 +1185,17 @@ if __name__ == "__main__":
                              "example under examples/")
     parser.add_argument("--kreivo-snapshot", type=Path, required=True,
                         help="the snapshot of Kreivo the API forks")
+    parser.add_argument("--scenario", action="append",
+                        help="run only this scenario; repeat to run several")
     arguments = parser.parse_args()
+    scenarios = (exercise, exercise_multi_milestone, exercise_dispute, exercise_auxiliary,
+                 seed_development_actors, stop_the_provider_mid_command)
+    if arguments.scenario:
+        require(set(arguments.scenario) <= {scenario.__name__ for scenario in scenarios},
+                f"the scenarios are {', '.join(scenario.__name__ for scenario in scenarios)}")
+        scenarios = tuple(scenario for scenario in scenarios if scenario.__name__ in arguments.scenario)
     for binary in ("api", "examples/soft_passkey"):
         require((arguments.binaries / binary).is_file(),
                 f"{arguments.binaries / binary} is missing (see CONTRIBUTING.md)")
-    for scenario in (exercise, exercise_multi_milestone, exercise_dispute, exercise_auxiliary,
-                     seed_development_actors, stop_the_provider_mid_command):
+    for scenario in scenarios:
         run_on_fork(arguments.binaries.resolve(), arguments.kreivo_snapshot.resolve(), scenario)

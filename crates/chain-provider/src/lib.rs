@@ -20,6 +20,15 @@ mod wallet;
 
 pub use kreivo::{Enrollment, Key, PasskeyAssertion, PasskeyRegistration, passkey_device};
 pub use provider::{Config, PasskeyLogin, Provider};
+
+/// Which disputes to list.
+#[derive(Debug, Clone, Copy)]
+pub enum DisputeListing {
+    /// Those whose latest claim stands at this status, as last seen.
+    Claim(protocol::ClaimStatus),
+    /// Those at this status.
+    Status(protocol::DisputeStatus),
+}
 pub use requests::Requests;
 pub use track::{InvalidTrack, Track};
 

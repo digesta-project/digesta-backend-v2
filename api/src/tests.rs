@@ -519,6 +519,7 @@ fn test_config(database_url: String, internal: &Server) -> Result<Config, Error>
             derivation_secret: Zeroizing::new(DERIVATION_SECRET.into()),
             community: None,
             track: chain_provider::Track::default(),
+            governance: false,
             fake: Some(internal.chain.clone()),
         },
     })
@@ -2344,6 +2345,7 @@ async fn chain_app(snapshot: &str, data_dir: &std::path::Path) -> Result<Arc<App
                 derivation_secret: Zeroizing::new(DERIVATION_SECRET.into()),
                 community: Some(4242),
                 track: chain_provider::Track::default(),
+                governance: false,
                 fake: None,
             },
         })

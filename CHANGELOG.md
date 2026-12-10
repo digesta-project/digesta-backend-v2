@@ -2,13 +2,18 @@
 
 ## v0.3.0 (2026-12-10)
 
-Upgrading from v0.2.x: the saved fork and the database do not carry over.
-Remove the PostgreSQL volume and `data/chain` together, bring the Kreivo
-snapshot named in `docs/operations.md` to the current date, and start again.
-Pin the image's exact tag. A deployment that sets `OPENAPI_PATH` to
-`/app/contracts/openapi.json` must drop it. With `KREIVO_COMMUNITY`, set
-`KREIVO_COMMUNITY_TRACK` before the first start to have referenda decide in
-minutes rather than days.
+Upgrading from v0.2.x: v0.3.0 is a new deployment; set it up from the start
+of `docs/operations.md`. Nothing carries over: not the database, the wallet's
+and the provider's data, nor their secrets. One image, `digesta-api`, replaces
+`digesta-adapter-api`, `digesta-wallet` and `digesta-mock-provider`, whose
+packages stay at 0.2.2: a deployment that follows them must change its image.
+Pin the exact tag. The API needs `KREIVO_URL`, a snapshot of Kreivo brought
+to the current date and a derivation secret; `CUSTODY_URL`,
+`MOCK_PROVIDER_URL` and `INTERNAL_SERVICE_TOKEN_FILE` are gone, and
+`OPENAPI_PATH=/app/contracts/openapi.json` must be dropped. Compose sets
+`KREIVO_COMMUNITY=4242` by default, so a community decides disputes by
+referendum, on a track of two days to prepare and five to decide: set
+`KREIVO_COMMUNITY_TRACK` before the first start for shorter periods.
 
 - A party claims a share of a disputed milestone's escrow with
   `POST /api/disputes/{disputeId}/claims`, or with `workerPercent` in the
@@ -144,7 +149,7 @@ minutes rather than days.
   cookie as lasting the chain's session, at most 15 minutes. Its routes and
   bodies do not change.
 - Removed the wallet and contract-provider services, their images
-  (`digesta-wallet`, `digesta-contract-provider`), their Compose services and
+  (published as `digesta-wallet` and `digesta-mock-provider`), their Compose services and
   secrets, and the provider's dependency policy. Compose, the preview and CI
   run only the API on a fork of Kreivo with PostgreSQL; deployments set
   `KREIVO_URL`. Their data is not
@@ -168,6 +173,7 @@ minutes rather than days.
   device replacement, passkeys and privileged fork calls.
 - `scripts/poc-e2e.py --kreivo-snapshot <file>` runs the scenarios against the
   API on a fork.
+
 ## v0.2.2 (2026-10-21)
 
 - Renamed the product to Digesta, including backend image packages, browser
@@ -175,8 +181,8 @@ minutes rather than days.
   repository owner's namespace. See the environment notes in `docs/operations.md` before
   reusing an existing local environment.
 - Added `.github/workflows/release.yml`: `v*.*.*` tags on `master` run fmt,
-  clippy, Cargo tests and doc tests, then publish `digesta-api`,
-  `digesta-wallet` and `digesta-native-provider` to GHCR with semver tags and
+  clippy, Nextest and doc tests, then publish `digesta-adapter-api`,
+  `digesta-wallet` and `digesta-mock-provider` to GHCR with semver tags and
   the Podman auto-update label.
 
 ## 2026.09.25

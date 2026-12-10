@@ -3,7 +3,7 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "info": {
     "title": "Digesta public REST API",
-    "version": "0.1.0",
+    "version": "0.3.0",
     "description": "Frontends, built and served independently, use this REST/JSON API and authenticated SSE; no frontend-specific server functions. All business mutations return an asynchronous operation reference. JSON fields are camelCase; enum values are PascalCase. Payment amounts are exact decimal strings in integer token units. Browser clients send credentials: include and X-CSRF-Token from SessionView for authenticated mutations. Configure an exact Origin allowlist; wildcard credentialed CORS is forbidden. Default cookie is digesta_session, HttpOnly, SameSite=Lax, Path=/api, lasting the account's session on the chain (at most 15 minutes), Secure outside local HTTP. Separate same-site origins are supported; unrelated cross-site deployment needs an explicit TLS/cookie policy, not relaxed defaults. HTTP errors are ApiError; asynchronously rejected business actions appear in OperationView. No public route accepts raw signatures, signable bytes, nonces, arbitrary provider commands or actor spoofing. Local proof of concept only; no production funds or keys."
   },
   "servers": [

@@ -74,5 +74,7 @@ fn the_router_and_the_contract_list_the_same_routes() -> Result<(), Box<dyn std:
         "routed but not documented: {undocumented:?}; documented but not routed: {unrouted:?}"
     );
     assert_eq!(documented.len(), 100);
+    // A release tag names this version, which clients read from the document.
+    assert_eq!(document["info"]["version"], env!("CARGO_PKG_VERSION"));
     Ok(())
 }

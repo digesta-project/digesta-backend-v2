@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## v0.3.0 (2026-12-10)
+
+Upgrading from v0.2.x: the saved fork and the database do not carry over.
+Remove the PostgreSQL volume and `data/chain` together, bring the Kreivo
+snapshot named in `docs/operations.md` to the current date, and start again.
+Pin the image's exact tag. A deployment that sets `OPENAPI_PATH` to
+`/app/contracts/openapi.json` must drop it. With `KREIVO_COMMUNITY`, set
+`KREIVO_COMMUNITY_TRACK` before the first start to have referenda decide in
+minutes rather than days.
 
 - A party claims a share of a disputed milestone's escrow with
   `POST /api/disputes/{disputeId}/claims`, or with `workerPercent` in the
@@ -160,6 +168,8 @@
   device replacement, passkeys and privileged fork calls.
 - `scripts/poc-e2e.py --kreivo-snapshot <file>` runs the scenarios against the
   API on a fork.
+## v0.2.2 (2026-10-21)
+
 - Renamed the product to Digesta, including backend image packages, browser
   configuration, session cookie and local development defaults. GHCR uses the
   repository owner's namespace. See the environment notes in `docs/operations.md` before

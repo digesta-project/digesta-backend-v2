@@ -26,11 +26,11 @@ parity-scale-codec.workspace = true
 tracing.workspace = true
 log.workspace = true
 tracing-subscriber.workspace = true
-webauthn-rs-proto = "=0.5.5"
+webauthn-rs-proto = "=0.6.2"
 
 [dev-dependencies]
 reqwest.workspace = true
-webauthn-authenticator-rs = { version = "=0.5.5", default-features = false, features = ["softpasskey"] }
+webauthn-authenticator-rs = { version = "=0.6.2", default-features = false, features = ["softpasskey"] }
 
 [lints]
 workspace = true

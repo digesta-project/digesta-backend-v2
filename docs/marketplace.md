@@ -250,7 +250,24 @@ An administrator resolves the case with
 `POST /api/admin/disputes/{disputeId}/resolution` and `{"workerPercent":40}`,
 from 0 to 100, while the Dao has no governance; with `KREIVO_COMMUNITY` the
 community's account is its governance, and the decision fails with
-`dispute_resolver_required`. Each of the milestone's
+`dispute_resolver_required`. `decider` in the case says which applies.
+
+Either party may claim a share with
+`POST /api/disputes/{disputeId}/claims` and `{"workerPercent":40}`, or with
+`workerPercent` in the opening. Without a community a claim is a request the
+operator sees in the case's `claims`. With one, it is a community referendum,
+submitted with the party's session, its decision deposit placed at once. The
+track's preparation period is the other party's time to answer; then the
+claim is `Deciding`, `GET /api/disputes?claim=Deciding` lists it, and proven
+members (the client, coordinator or an assigned worker of a project with an
+approved proposal) vote with `POST /api/disputes/{disputeId}/votes` and
+`{"aye":true}`. A claim that passes has the community's account resolve the
+dispute. One claim is live at a time; after one ends without passing, either
+party may claim again, and until one passes the project stays frozen. The
+provider looks at the referenda every 30 seconds and notifies the parties of
+each claim's end. A session opened with a passkey can neither claim nor vote.
+
+Each of the milestone's
 payments, the coordinator's fee and each worker's budget, is paid that share,
 rounded down, and the client gets the rest of the milestone's escrow. The
 dispute and the milestone become `Resolved`, the dispute shows the decision in

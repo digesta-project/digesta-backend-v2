@@ -272,6 +272,7 @@ fn frozen(
             milestone_id,
             rejected_submission_id,
             evidence,
+            ..
         } => {
             if case.evidence != Some(EvidenceRecordReferenceV1::Committed(evidence.clone())) {
                 return Err(Error::Dependency);

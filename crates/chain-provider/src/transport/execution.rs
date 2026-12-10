@@ -369,6 +369,32 @@ impl Shell {
         );
         Ok(receipt)
     }
+    /// Record an event no command caused, such as a referendum's outcome on
+    /// the chain. `operation_id` names it and receives no receipt.
+    pub fn record(
+        &mut self,
+        operation_id: OperationId,
+        project_id: EntityId,
+        effect: Effect,
+        occurred_at: UnixSeconds,
+    ) -> Result<()> {
+        let cursor = u64::try_from(self.events.len())
+            .map_err(|_| Error::unavailable())?
+            .checked_add(1)
+            .ok_or_else(Error::unavailable)?;
+        self.events.push(DomainEvent {
+            provider_instance_id: self.info.provider_instance_id,
+            cursor,
+            operation_id,
+            kind: effect.kind,
+            project_id: Some(project_id),
+            entity_id: effect.entity_id,
+            recipients: effect.recipients.into_iter().collect(),
+            occurred_at,
+            origin: None,
+        });
+        Ok(())
+    }
     /// Validate persisted history without re-signing or replaying domain effects.
     pub fn validate(&self, root: AccountId32) -> Result<()> {
         require(

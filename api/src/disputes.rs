@@ -113,4 +113,55 @@ pub(crate) async fn resolution(
     })
 }
 
+/// A party's claim on dispute `id`, sent to its Project's Dao.
+pub(crate) async fn claim(
+    app: &App,
+    id: EntityId,
+    request: protocol::ClaimDisputeShareRequest,
+) -> Result<ProviderCommand, Error> {
+    let case = read(app, id).await?;
+    Ok(ProviderCommand::ClaimDisputeShare {
+        project_id: case.dispute.project_id,
+        dispute_id: id,
+        request,
+    })
+}
+
+/// A member's vote on the claim being decided on dispute `id`.
+pub(crate) async fn vote(
+    app: &App,
+    id: EntityId,
+    request: protocol::DisputeVoteRequest,
+) -> Result<ProviderCommand, Error> {
+    let case = read(app, id).await?;
+    Ok(ProviderCommand::VoteOnDisputeClaim {
+        project_id: case.dispute.project_id,
+        dispute_id: id,
+        request,
+    })
+}
+
+/// Which disputes to list.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Listing {
+    /// The status of their latest claim.
+    claim: protocol::ClaimStatus,
+}
+
+/// The disputes whose latest claim stands at a status, such as those the
+/// members vote on now: the cases without their milestones, which
+/// `GET /api/disputes/{disputeId}` adds.
+pub(crate) async fn list(
+    State(app): State<Arc<App>>,
+    axum::extract::Query(listing): axum::extract::Query<Listing>,
+) -> Result<Json<Vec<protocol::Dispute>>, Error> {
+    let disputes = app
+        .chain
+        .claimed_disputes(listing.claim)
+        .await
+        .map_err(crate::auth::chain_error)?;
+    Ok(Json(disputes))
+}
+
 pub(crate) mod conversations;

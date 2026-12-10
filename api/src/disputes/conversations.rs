@@ -26,6 +26,9 @@ pub(crate) struct OpenRequest {
     milestone_id: EntityId,
     rejected_submission_id: EntityId,
     reason: String,
+    /// The opener's claim, from 0 to 100.
+    #[serde(default)]
+    worker_percent: Option<u8>,
 }
 fn text(value: &str) -> Result<(), Error> {
     if value.trim().is_empty() || value.len() > 4000 || value.contains('\0') {
@@ -80,6 +83,7 @@ pub(crate) async fn opening(
             milestone_id: request.milestone_id,
             rejected_submission_id: request.rejected_submission_id,
             comment_id,
+            worker_percent: request.worker_percent,
         },
     ))
 }
@@ -465,6 +469,10 @@ pub(crate) async fn history(
         }
     }
     events.push(json!({"id":dispute_id,"disputeId":dispute_id,"eventType":"DisputeOpened","eventData":{},"createdAt":c.case.dispute.opened_at}));
+    // Newest first in the case; the index counts from the oldest.
+    for (index, claim) in c.case.dispute.claims.iter().rev().enumerate() {
+        events.push(json!({"id":format!("{dispute_id}-claim-{index}"),"disputeId":dispute_id,"eventType":"DisputeClaimSubmitted","eventData":{"workerPercent":claim.worker_percent,"claimant":claim.claimant,"referendum":claim.referendum,"status":claim.status},"createdAt":claim.submitted_at}));
+    }
     if let Some(resolution) = &c.case.dispute.resolution {
         events.push(json!({"id":format!("{dispute_id}-resolution"),"disputeId":dispute_id,"eventType":"DisputeResolved","eventData":{"workerPercent":resolution.worker_percent},"createdAt":resolution.decided_at}));
     }

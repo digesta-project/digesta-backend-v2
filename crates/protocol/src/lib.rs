@@ -503,6 +503,9 @@ pub enum ProviderCommand {
         milestone_id: EntityId,
         rejected_submission_id: EntityId,
         evidence: EvidenceCommitmentV1,
+        /// The opener's claim, if the opening makes one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worker_percent: Option<u8>,
     },
     RespondDisputeCommitted {
         project_id: EntityId,
@@ -576,6 +579,21 @@ pub enum ProviderCommand {
         project_id: EntityId,
         dispute_id: EntityId,
         request: ResolveDisputeRequest,
+    },
+    /// A party claims a share of a disputed milestone's payments: a
+    /// referendum of the Dao's community, or a request to the operator.
+    #[codec(index = 61)]
+    ClaimDisputeShare {
+        project_id: EntityId,
+        dispute_id: EntityId,
+        request: ClaimDisputeShareRequest,
+    },
+    /// A member of the Dao's community votes on a dispute's claim.
+    #[codec(index = 62)]
+    VoteOnDisputeClaim {
+        project_id: EntityId,
+        dispute_id: EntityId,
+        request: DisputeVoteRequest,
     },
 }
 
@@ -715,6 +733,21 @@ impl ProviderCommand {
             Self::ResolveDispute { request, .. } if request.worker_percent > 100 => {
                 Err(ContractError::Invalid("worker percent"))
             }
+            Self::ClaimDisputeShare { request, .. } if request.worker_percent > 100 => {
+                Err(ContractError::Invalid("worker percent"))
+            }
+            Self::OpenDispute(OpenDisputeRequest {
+                worker_percent: Some(percent),
+                ..
+            })
+            | Self::OpenDisputeWithComment(OpenDisputeWithCommentRequest {
+                worker_percent: Some(percent),
+                ..
+            })
+            | Self::OpenDisputeCommitted {
+                worker_percent: Some(percent),
+                ..
+            } if *percent > 100 => Err(ContractError::Invalid("worker percent")),
             Self::SetCalendar(calendar) => calendar.validate(),
             Self::UpsertCatalogEntry(request) => {
                 if request.id == 0 {
@@ -811,6 +844,8 @@ impl ProviderCommand {
             | Self::RejectMilestoneCompletion { project_id, .. }
             | Self::RespondDispute { project_id, .. }
             | Self::ResolveDispute { project_id, .. }
+            | Self::ClaimDisputeShare { project_id, .. }
+            | Self::VoteOnDisputeClaim { project_id, .. }
             | Self::CreateTask { project_id, .. }
             | Self::CreateTaskCore { project_id, .. }
             | Self::SetTaskAssigneesCore { project_id, .. }
@@ -996,7 +1031,7 @@ dto!(/// Internal read-only snapshot. Adapter filters confidential project/task 
     ProviderSnapshot { info: ProviderInfo, catalog: CatalogView, workers: Vec<WorkerView>, projects: Vec<ProjectView>, balances: Vec<BalanceView> });
 
 wire_enum!(/// Durable state-change event vocabulary, committed with its command.
-    DomainEventKind { WorkerRegistered, WorkerUpdated, CalendarUpdated, CatalogUpdated, CoordinatorPromoted, ScorePolicyUpdated, AccountFunded, ProjectCreated, PlanningQuoted, PlanningAccepted, ProposalCreated, ProposalUpdated, ProposalDeleted, ProposalSubmitted, PlanningCompleted, ExecutionApproved, ProposalChangesRequested, ProjectCancelled, PlanningDisputed, MilestoneDisputed, TaskCreated, TaskUpdated, MilestoneCompletionRequested, MilestoneCompleted, MilestoneCompletionRejected, DisputeOpened, DisputeResponseAdded, DepositRequested, DepositConfirmed, WithdrawalRequested, WithdrawalCancelled, SkillRequested, SkillRequestApproved, SkillRequestRejected, TaskDeleted, ProposalWithdrawn, ProjectEvaluated, CompensationPolicyUpdated, DisputeResolved });
+    DomainEventKind { WorkerRegistered, WorkerUpdated, CalendarUpdated, CatalogUpdated, CoordinatorPromoted, ScorePolicyUpdated, AccountFunded, ProjectCreated, PlanningQuoted, PlanningAccepted, ProposalCreated, ProposalUpdated, ProposalDeleted, ProposalSubmitted, PlanningCompleted, ExecutionApproved, ProposalChangesRequested, ProjectCancelled, PlanningDisputed, MilestoneDisputed, TaskCreated, TaskUpdated, MilestoneCompletionRequested, MilestoneCompleted, MilestoneCompletionRejected, DisputeOpened, DisputeResponseAdded, DepositRequested, DepositConfirmed, WithdrawalRequested, WithdrawalCancelled, SkillRequested, SkillRequestApproved, SkillRequestRejected, TaskDeleted, ProposalWithdrawn, ProjectEvaluated, CompensationPolicyUpdated, DisputeResolved, DisputeClaimSubmitted, DisputeClaimApproved, DisputeClaimRejected, DisputeClaimTimedOut, DisputeClaimCancelled, DisputeClaimFailed, DisputeVoteCast });
 dto!(/// Durable provider event with explicit recipients, no secret or raw payload.
     DomainEvent { provider_instance_id: ProviderInstanceId, cursor: u64, operation_id: OperationId, kind: DomainEventKind, project_id: Option<EntityId>, entity_id: Option<EntityId>, recipients: Vec<AccountId32>, occurred_at: UnixSeconds, #[serde(default)] origin: Option<AccountId32> });
 dto!(/// Cursor-based provider event page; cursor always refers to this instance.

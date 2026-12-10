@@ -100,6 +100,8 @@ async fn evidence_urls_are_queued_as_hashes_and_public_views_fail_closed() -> Te
             proposal_revision: 1,
             context_event_cursor: 0,
             resolution: None,
+            decider: protocol::DisputeDecider::Operator,
+            claims: Vec::new(),
         },
         milestone: project.proposals[0].milestones[0].clone(),
     };
@@ -180,6 +182,7 @@ async fn evidence_urls_are_queued_as_hashes_and_public_views_fail_closed() -> Te
                 milestone_id,
                 rejected_submission_id: submission_id,
                 evidence: EvidenceReference::new("https://example.test/opening".into())?,
+                worker_percent: None,
             }),
             63,
         )
@@ -488,6 +491,7 @@ async fn evidence_text_hashes_preserve_scoped_comment_ids_and_detect_changes() -
                 milestone_id: milestone,
                 rejected_submission_id: rejected,
                 comment_id: opening,
+                worker_percent: None,
             }),
             74,
         )
@@ -508,6 +512,8 @@ async fn evidence_text_hashes_preserve_scoped_comment_ids_and_detect_changes() -
         proposal_revision: 1,
         context_event_cursor: 0,
         resolution: None,
+        decider: protocol::DisputeDecider::Operator,
+        claims: Vec::new(),
     };
     let opening_verified =
         crate::evidence::dispute(&app, info().provider_instance_id, &mut case).await?;

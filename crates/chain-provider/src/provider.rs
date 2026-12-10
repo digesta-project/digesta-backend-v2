@@ -15,16 +15,19 @@ use protocol::provider_core::{
     CatalogEntryCore, CatalogReferenceV1, CoreSnapshot, SkillRoleCore, catalog_seed_v1,
 };
 use protocol::{
-    AccountNonce, CatalogKind, OperationId, OperationReceipt, PayloadHash, ProviderEvents,
-    ProviderInfo, SignedContractCallV1, UnixSeconds,
+    AccountNonce, CatalogKind, OperationId, OperationReceipt, PayloadHash, ProviderCommand,
+    ProviderEvents, ProviderInfo, SignedContractCallV1, UnixSeconds,
 };
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use crate::routing::{self, Target};
+
+mod claims;
 use crate::transport::execution::{Admission, ExecutionInputs, Shell, VerifiedCall};
 use crate::transport::{self, ProviderApi};
 use crate::{Account, Error, State, reads};
+pub(crate) use claims::Claims;
 
 /// One KSM, in planck.
 const UNIT: u128 = 1_000_000_000_000;
@@ -127,6 +130,8 @@ struct Session {
     key: Key,
     /// The device that opened it.
     device: Account,
+    /// Whether a passkey opened it: such a session calls contracts only.
+    passkey: bool,
     /// When it stops being used, in milliseconds since the Unix epoch.
     until_ms: u64,
 }
@@ -420,6 +425,7 @@ impl Provider {
                 sessions: Vec::new(),
                 community: config.community,
                 fork: 0,
+                claims: std::collections::BTreeMap::new(),
             })),
             ready: std::sync::atomic::AtomicBool::new(resumed),
             stopped: std::sync::atomic::AtomicBool::new(false),
@@ -492,6 +498,7 @@ impl Provider {
             sessions: Vec::new(),
             community: config.community,
             fork: 0,
+            claims: std::collections::BTreeMap::new(),
         };
         let generation = state.shell.info.provider_instance_id;
         state.dao = chain
@@ -1199,7 +1206,7 @@ impl Provider {
                 .open_passkey_session(request, assertion)
                 .await
                 .map_err(refused);
-            let (_, opened) = provider.opened(opened, noted, device, key).await?;
+            let (_, opened) = provider.opened(opened, noted, device, true, key).await?;
             Ok((account, UnixSeconds::new(opened.2 / 1000)))
         })
         .await
@@ -1224,7 +1231,8 @@ impl Provider {
             .open_session(request, signature)
             .await
             .map_err(refused);
-        self.opened(opened, noted, device.account(), key).await
+        self.opened(opened, noted, device.account(), false, key)
+            .await
     }
 
     /// Note that a session of `account` with this key is about to be opened,
@@ -1248,6 +1256,7 @@ impl Provider {
         opened: Result<kreivo::Receipt, Error>,
         noted: (Account, Account, u64),
         device: Account,
+        passkey: bool,
         key: Key,
     ) -> Result<(Authority, (Account, Account, u64)), Error> {
         let (account, session, until_ms) = noted;
@@ -1286,6 +1295,7 @@ impl Provider {
             Session {
                 key: key.clone(),
                 device,
+                passkey,
                 until_ms,
             },
         );
@@ -1353,12 +1363,15 @@ impl Provider {
             .follow_clock(now)
             .await
             .map_err(|error| self.unless_closed(error))?;
-        self.end_sessions(now).await
+        self.end_sessions(now).await?;
+        self.watch_claims().await
     }
 
     /// Execute a command: dry-run it, and if the contracts accept it, submit
     /// it with the origin's session key. Its receipt is worked out before
     /// anything is sent, and recorded whatever the chain then does with it.
+    /// A claim or a vote, which no contract runs, has its receipt worked out
+    /// from what the chain did.
     async fn run(&self, signed: SignedContractCallV1) -> Result<OperationReceipt, Error> {
         let verified = VerifiedCall::accept(signed)?;
         let chain = &self.0.chain;
@@ -1388,12 +1401,30 @@ impl Provider {
         };
         let origin = pending.call().origin;
         // Nothing is recorded for an account that could not have signed it.
-        let key = self
+        let (key, passkey) = self
             .sessions()?
             .get(&origin)
             .filter(|session| session.until_ms > wall)
-            .map(|session| session.key.clone())
+            .map(|session| (session.key.clone(), session.passkey))
             .ok_or(Error::Provider(transport::Error::bad("session_expired")))?;
+        if claims::governs(&pending.call().command) {
+            return self.govern(pending, original, key, passkey).await;
+        }
+        // A passkey's session cannot submit the claim an opening makes.
+        if passkey
+            && matches!(
+                pending.call().command,
+                ProviderCommand::OpenDisputeCommitted {
+                    worker_percent: Some(_),
+                    ..
+                }
+            )
+            && self.governing(&original).await?.is_some()
+        {
+            return self
+                .refuse(original, pending, claims::PASSWORD_SESSION)
+                .await;
+        }
         let command = pending.call().command.clone();
         let event_cursor = original.shell.events.last().map_or(0, |event| event.cursor);
         let dao = original.dao;
@@ -1441,6 +1472,7 @@ impl Provider {
                 account: origin,
                 key,
             };
+            let claiming = authority.clone();
             unsaved = Some(Unsaved::arm(&self.0.stopped));
             // The call may lock a tenth more deposit than its dry-run did,
             // and one storage entry more: it lands a block later.
@@ -1477,6 +1509,26 @@ impl Provider {
             }
             if self.chain_ms().await.ok() != Some(block_ms) {
                 tracing::error!(%operation, "a call landed at another time than its receipt says");
+            }
+            // An opening's claim follows the opening, once it landed.
+            if let (
+                ProviderCommand::OpenDisputeCommitted {
+                    worker_percent: Some(percent),
+                    ..
+                },
+                protocol::ExecutionOutcome::Success,
+                Some(dispute),
+            ) = (&command, &receipt.outcome, receipt.created_entity_id)
+            {
+                self.claim_on_opening(
+                    &mut state,
+                    &claiming,
+                    passkey,
+                    dispute,
+                    *percent,
+                    receipt.finalized_at,
+                )
+                .await?;
             }
         }
         self.commit(state, submitted).await?;
@@ -1515,6 +1567,20 @@ impl Provider {
     /// Fails if the chain cannot be read.
     pub async fn dispute_resolver(&self) -> Result<Account, Error> {
         self.read(reads::dispute_resolver)
+            .await
+            .map_err(Error::Provider)
+    }
+
+    /// Up to 100 disputes whose latest claim stands at `status`, as the
+    /// provider last saw it: at most a tick old.
+    ///
+    /// # Errors
+    /// Fails while the provider is stopped.
+    pub async fn claimed_disputes(
+        &self,
+        status: protocol::ClaimStatus,
+    ) -> Result<Vec<protocol::Dispute>, Error> {
+        self.read(move |reader, state| reads::claimed(reader, state, status))
             .await
             .map_err(Error::Provider)
     }

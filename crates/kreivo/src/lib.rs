@@ -31,6 +31,7 @@ use tokio::sync::{mpsc, oneshot};
 use zeroize::Zeroizing;
 
 pub use contracts::{DryRun, Returned, Weight, code_hash, message};
+pub use governance::Referendum;
 pub use identity::{
     DeviceKey, Enrollment, PasskeyAssertion, PasskeyRegistration, SessionRequest, UserId,
     passkey_device,

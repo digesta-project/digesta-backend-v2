@@ -182,6 +182,12 @@ async fn authorize_project(
         | ProviderCommand::OpenDisputeCommitted { .. } => {
             project.client == account || project.coordinator == account
         }
+        ProviderCommand::ClaimDisputeShare { dispute_id, .. } => {
+            let case = crate::disputes::read(app, *dispute_id).await?;
+            case.dispute.opened_by == account || case.dispute.counterparty == account
+        }
+        // Any member may vote; the provider admits proven members only.
+        ProviderCommand::VoteOnDisputeClaim { .. } => true,
         ProviderCommand::RespondDispute { dispute_id, .. }
         | ProviderCommand::RespondDisputeCommitted { dispute_id, .. } => {
             crate::disputes::read(app, *dispute_id)

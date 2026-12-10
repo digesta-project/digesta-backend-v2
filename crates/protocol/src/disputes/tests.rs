@@ -127,6 +127,8 @@ fn a_dispute_reads_the_contracts_status_with_its_decision() -> Result<(), Box<dy
         proposal_revision: 1,
         context_event_cursor: 2,
         resolution: None,
+        decider: DisputeDecider::Operator,
+        claims: Vec::new(),
     };
     // The contract's status follows the four IDs: index 0 alone when open.
     let open = dispute.encode();

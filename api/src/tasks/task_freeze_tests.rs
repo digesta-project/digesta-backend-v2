@@ -517,6 +517,7 @@ async fn task_freeze_milestone_dispute_commits_opening_and_projects_task_failure
                 milestone_id: milestone,
                 rejected_submission_id: submission,
                 comment_id: comment,
+                worker_percent: None,
             })
         } else {
             ProviderCommand::OpenDispute(OpenDisputeRequest {
@@ -524,6 +525,7 @@ async fn task_freeze_milestone_dispute_commits_opening_and_projects_task_failure
                 milestone_id: milestone,
                 rejected_submission_id: submission,
                 evidence: EvidenceReference::new("https://example.test/opening".into())?,
+                worker_percent: None,
             })
         };
         let id = operations::enqueue(&c.app, &c.owner, request, None)

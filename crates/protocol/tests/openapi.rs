@@ -64,6 +64,7 @@ fn all_public_operations_have_valid_references_and_security()
                 path.as_str(),
                 "/api/platform"
                     | "/api/catalog"
+                    | "/api/disputes"
                     | "/api/disputes/{disputeId}"
                     | "/api/disputes/{disputeId}/presentation"
                     | "/api/disputes/{disputeId}/arguments"
@@ -125,7 +126,7 @@ fn all_public_operations_have_valid_references_and_security()
             }
         }
     }
-    assert_eq!(operation_ids.len(), 97);
+    assert_eq!(operation_ids.len(), 100);
     assert_eq!(
         doc["components"]["securitySchemes"]["sessionCookie"]["name"],
         "digesta_session"
@@ -267,6 +268,7 @@ fn the_document_and_the_wire_enums_list_the_same_values() -> Result<(), Box<dyn 
         ("DomainEventKind", variants::<DomainEventKind>()?),
         ("TaskEventSource", variants::<TaskEventSource>()?),
         ("TaskEventKind", variants::<TaskEventKind>()?),
+        ("ClaimStatus", variants::<ClaimStatus>()?),
     ];
     for (name, wire) in &enums {
         assert_eq!(&schemas[*name]["enum"], wire, "{name}");

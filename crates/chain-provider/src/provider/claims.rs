@@ -1,6 +1,6 @@
-//! Claims on disputes. Under a community, a claim is a referendum that the
+//! Claims on disputes. Under governance, a claim is a referendum that the
 //! community's account, once it passes, runs `resolve_dispute` with; proven
-//! members vote on it. Without one, a claim is a request to the operator.
+//! members vote on it. Without it, a claim is a request to whoever decides.
 //! The watch records how referenda end, since their calls run from the
 //! scheduler and leave no receipt.
 
@@ -664,7 +664,7 @@ impl Provider {
     }
 
     /// The claim made with the opening of `dispute` by `origin`, after the
-    /// opening landed: recorded, and under a community submitted, in `state`.
+    /// opening landed: recorded, and under governance submitted, in `state`.
     /// Its event tells the parties how it went.
     pub(super) async fn claim_on_opening(
         &self,

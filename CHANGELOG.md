@@ -2,11 +2,14 @@
 
 ## v0.4.0 (2026-12-10)
 
-Upgrading from v0.3.0: the contracts change, so start a fresh environment:
-remove `data/chain` and the PostgreSQL volume together, as
-`docs/operations.md` says; the secrets may stay. Nothing carries over. A community no longer
-governs by default: with Compose's `KREIVO_COMMUNITY=4242` it pays fees, and
-a coordinator who is not on the project decides disputes. Set
+Upgrading from v0.3.0: the contracts change, so set the image to `0.4.0`
+and start a fresh environment in the same step: remove `data/chain` and the
+PostgreSQL volume together, as `docs/operations.md` says. The secrets may
+stay; no data carries over. A deployment that follows `latest` moves on its
+own and then refuses its saved fork. With Compose's default
+`KREIVO_COMMUNITY=4242` a community now only pays fees: the administrator
+decides disputes again, and so does a coordinator who is not on the project,
+so promote a second coordinator to try that. Set
 `KREIVO_COMMUNITY_GOVERNANCE=true` before the first start for referenda
 instead.
 

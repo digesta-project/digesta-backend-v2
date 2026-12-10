@@ -153,7 +153,7 @@ coordinator before the other party responded or three days passed;
 dispute is not the project's open one. A resolved dispute takes no new public
 argument (409 `dispute_resolved`); its private conversation stays open.
 
-No contract runs a claim or a vote: the provider does. Under a community a
+No contract runs a claim or a vote: the provider does. Under governance a
 claim is a referendum whose call has the community's account resolve the
 dispute, and the provider records how it ends (`DisputeClaimApproved`,
 `DisputeClaimRejected`, `DisputeClaimTimedOut`, `DisputeClaimCancelled`,

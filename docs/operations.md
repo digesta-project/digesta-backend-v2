@@ -121,7 +121,8 @@ when the API allows another.
 - **Startup fails:** check file permissions, data directory ownership, the
   environment variables, the snapshot path and the health checks. The API
   refuses a fork and a database that do not belong together, a saved fork
-  started with another `KREIVO_COMMUNITY` or other bundles, and a snapshot that
+  started with another `KREIVO_COMMUNITY`, another `KREIVO_COMMUNITY_GOVERNANCE`
+  or other bundles, and a snapshot that
   is not Kreivo's (see [chain-provider](../crates/chain-provider/README.md#what-it-does)).
 - **An operation stays `OutcomeUnknown`:** the API is sending the same call
   again until it gets a receipt or a refusal, and later work for that account

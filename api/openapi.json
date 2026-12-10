@@ -3,7 +3,7 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "info": {
     "title": "Digesta public REST API",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "Frontends, built and served independently, use this REST/JSON API and authenticated SSE; no frontend-specific server functions. All business mutations return an asynchronous operation reference. JSON fields are camelCase; enum values are PascalCase. Payment amounts are exact decimal strings in integer token units. Browser clients send credentials: include and X-CSRF-Token from SessionView for authenticated mutations. Configure an exact Origin allowlist; wildcard credentialed CORS is forbidden. Default cookie is digesta_session, HttpOnly, SameSite=Lax, Path=/api, lasting the account's session on the chain (at most 15 minutes), Secure outside local HTTP. Separate same-site origins are supported; unrelated cross-site deployment needs an explicit TLS/cookie policy, not relaxed defaults. HTTP errors are ApiError; asynchronously rejected business actions appear in OperationView. No public route accepts raw signatures, signable bytes, nonces, arbitrary provider commands or actor spoofing. Local proof of concept only; no production funds or keys."
   },
   "servers": [
@@ -5982,7 +5982,7 @@
           "Marketplace"
         ],
         "summary": "Claim a split of the disputed milestone's escrow",
-        "description": "A party of the dispute only. Under a community, the claim is a referendum, submitted with the party's session and its decision deposit placed at once; members vote on it once its track's preparation period is over, and if it passes the community's account resolves the dispute. One claim is live at a time (dispute_claim_live); after one ends without passing, either party may claim again. A session opened with a passkey cannot claim (password_session_required). Without a community the claim is a request the operator sees, and a party's newer request replaces its older one. A claim that could not be submitted fails with dispute_claim_failed.",
+        "description": "A party of the dispute only. Under governance (KREIVO_COMMUNITY_GOVERNANCE), the claim is a referendum, submitted with the party's session and its decision deposit placed at once; members vote on it once its track's preparation period is over, and if it passes the community's account resolves the dispute. One claim is live at a time (dispute_claim_live); after one ends without passing, either party may claim again. A session opened with a passkey cannot claim (password_session_required). Without governance the claim is a request that the deciding coordinator or operator sees, and a party's newer request replaces its older one. A claim that could not be submitted fails with dispute_claim_failed.",
         "security": [
           {
             "sessionCookie": [],
@@ -9566,7 +9566,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 100,
-            "description": "The share of each of the milestone's payments the payee should get, rounded down; the client gets the rest. Given, the opening also claims it: under a community a referendum, otherwise a request to the operator. Under a community a session opened with a passkey cannot make the claim and the opening fails with password_session_required."
+            "description": "The share of each of the milestone's payments the payee should get, rounded down; the client gets the rest. Given, the opening also claims it: under governance a referendum, otherwise a request to whoever decides. Under governance a session opened with a passkey cannot make the claim and the opening fails with password_session_required."
           }
         },
         "examples": [
@@ -9703,7 +9703,7 @@
             "items": {
               "$ref": "#/components/schemas/DisputeClaim"
             },
-            "description": "The parties' claims, newest first. At most one is live under a community."
+            "description": "The parties' claims, newest first. At most one is live under governance."
           }
         }
       },
@@ -10672,7 +10672,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 100,
-            "description": "The share of each of the milestone's payments the payee should get, rounded down; the client gets the rest. Given, the opening also claims it: under a community a referendum, otherwise a request to the operator. Under a community a session opened with a passkey cannot make the claim and the opening fails with password_session_required."
+            "description": "The share of each of the milestone's payments the payee should get, rounded down; the client gets the rest. Given, the opening also claims it: under governance a referendum, otherwise a request to whoever decides. Under governance a session opened with a passkey cannot make the claim and the opening fails with password_session_required."
           }
         },
         "required": [

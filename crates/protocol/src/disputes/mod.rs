@@ -343,8 +343,8 @@ pub enum ClaimStatus {
 }
 
 impl ClaimStatus {
-    /// Whether the claim may still decide the dispute. Under a community a
-    /// dispute has at most one such claim; without one, a request per party.
+    /// Whether the claim may still decide the dispute. Under governance a
+    /// dispute has at most one such claim; without it, a request per party.
     #[must_use]
     pub const fn is_live(self) -> bool {
         matches!(self, Self::Requested | Self::Preparing | Self::Deciding)

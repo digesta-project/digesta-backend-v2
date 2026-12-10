@@ -50,8 +50,8 @@ is more than about three weeks behind. The snapshot file must stay at
 `KREIVO_SNAPSHOT` even when the API resumes from `data/chain`.
 
 - **Keep the three together.** The PostgreSQL volume `adapter-postgres-data`,
-  `data/chain` and the derivation secret describe one marketplace, and so does
-  `KREIVO_COMMUNITY` (4242 unless set). Losing the secret locks every account;
+  `data/chain` and the derivation secret describe one marketplace, and so do
+  `KREIVO_COMMUNITY` (4242 unless set) and `KREIVO_COMMUNITY_GOVERNANCE`. Losing the secret locks every account;
   resetting one store without the others leaves an API that refuses to start
   or accounts that cannot log in. For a fresh environment, use a new directory
   **and** remove the volume (`docker compose -f tools/compose.yaml down -v`),
@@ -121,7 +121,8 @@ when the API allows another.
 - **Startup fails:** check file permissions, data directory ownership, the
   environment variables, the snapshot path and the health checks. The API
   refuses a fork and a database that do not belong together, a saved fork
-  started with another `KREIVO_COMMUNITY` or other bundles, and a snapshot that
+  started with another `KREIVO_COMMUNITY`, another `KREIVO_COMMUNITY_GOVERNANCE`
+  or other bundles, and a snapshot that
   is not Kreivo's (see [chain-provider](../crates/chain-provider/README.md#what-it-does)).
 - **An operation stays `OutcomeUnknown`:** the API is sending the same call
   again until it gets a receipt or a refusal, and later work for that account

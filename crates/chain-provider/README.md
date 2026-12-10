@@ -57,7 +57,7 @@ calls `Provider` directly: registration, login, password changes and passkeys.
   account also becomes the Dao's governance, so only its referenda decide
   disputes; governance needs a community.
 - **Claims.** The provider, not a contract, runs a claim on a dispute and a
-  vote on it, with the origin's session key. Under a community a claim
+  vote on it, with the origin's session key. Under governance a claim
   submits a referendum whose call has the community's account call the
   Project's `resolve_dispute`, and places its decision deposit. The claims
   are part of the saved state. Every tick the provider reads the referenda

@@ -581,7 +581,7 @@ pub enum ProviderCommand {
         request: ResolveDisputeRequest,
     },
     /// A party claims a share of a disputed milestone's payments: a
-    /// referendum of the Dao's community, or a request to the operator.
+    /// referendum of the Dao's community under governance, or a request.
     #[codec(index = 61)]
     ClaimDisputeShare {
         project_id: EntityId,

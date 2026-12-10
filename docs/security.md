@@ -40,9 +40,19 @@ the decision period, and a tie passes at its end. Every registered account is
 a member, and registration is open, so the provider takes a vote on a
 dispute's claim only from a proven member: the client, coordinator or an
 assigned worker of a project with an approved proposal. The chain does not
-check this; it holds only because the API holds the session keys. Once the
-community decides disputes, only a claim that passes resolves one: the
-operator has no fallback, and the project stays frozen until then. There is no live-chain execution, production TLS,
+check this; it holds only because the API holds the session keys. Two gaps
+remain, to be closed on Kreivo's side:
+
+- Support is counted over all members, and anyone can register. With the
+  fork's 1 % floor, once members outnumber a claim's ayes a hundred to one
+  the claim cannot pass, so a party can block every claim by registering
+  accounts. The community lowers the floor on its track.
+- The parties are proven members and vote on their own dispute. When the
+  claimant votes aye and the other party nay, the tie passes at the end of
+  the decision period unless others vote.
+
+Once the community decides disputes, only a claim that passes resolves one:
+the operator has no fallback, and the project stays frozen until then. There is no live-chain execution, production TLS,
 workload identity, verified backup regime or key-management design yet. The
 end-to-end scenarios check the API's log, responses and SSE for the secrets
 they generate.

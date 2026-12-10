@@ -309,7 +309,8 @@ pub struct DisputeVoteRequest {
 /// Who decides a dispute.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum DisputeDecider {
-    /// The operator, while the Dao has no governance.
+    /// The operator, while the Dao has no governance; a coordinator off the
+    /// project may decide as well.
     #[default]
     Operator,
     /// The members of the Dao's community, by referendum on a claim.

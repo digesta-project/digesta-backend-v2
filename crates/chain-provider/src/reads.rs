@@ -139,9 +139,9 @@ fn with_claims(state: &State, decider: DisputeDecider, dispute: &mut Dispute) {
 }
 
 /// The most disputes [`listed`] returns.
-const MAX_CLAIMED: usize = 100;
+const MAX_LISTED: usize = 100;
 
-/// Up to [`MAX_CLAIMED`] disputes that `listing` selects, newest first.
+/// Up to [`MAX_LISTED`] disputes that `listing` selects, newest first.
 pub(crate) fn listed(
     reader: &mut kreivo::Reader<'_>,
     state: &State,
@@ -174,7 +174,7 @@ pub(crate) fn listed(
         })
         .collect();
     disputes.sort_by_key(|dispute| std::cmp::Reverse(dispute.opened_at));
-    disputes.truncate(MAX_CLAIMED);
+    disputes.truncate(MAX_LISTED);
     for dispute in &mut disputes {
         with_claims(state, decider, dispute);
     }

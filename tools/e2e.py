@@ -211,6 +211,17 @@ def exercise_project_brief(client, coordinator, worker, outsider, project_path):
             "descriptive budget changed available funds")
 
 
+def notified(actor):
+    """Every event the actor has been notified of, oldest first."""
+    events, cursor = [], 0
+    while True:
+        page = actor.request("GET", f"/api/notifications?after={cursor}")
+        events += [item["event"] for item in page["notifications"]]
+        if not page["notifications"] or page["nextCursor"] == cursor:
+            return events
+        cursor = page["nextCursor"]
+
+
 def prepare_single(base, admin_password, milestones=1):
     admin = Client(base)
     admin.authenticate("/api/auth/login", {"username": "admin", "password": admin_password})
@@ -472,6 +483,10 @@ def exercise_dispute(base, admin_password, _api):
         require(time.monotonic() < deadline, "the decision left requests open")
         time.sleep(3)
         case = anonymous.request("GET", f"/api/disputes/{dispute_id}")
+    # The watcher, which closed the requests, does not tell of the decision again.
+    resolved = [event for event in notified(client)
+                if event["kind"] == "DisputeResolved" and event["entityId"] == dispute_id]
+    require(len(resolved) == 1, f"the client was told of the decision {len(resolved)} times")
     project = client.request("GET", project_path)
     second = project["proposals"][0]["milestones"][1]
     require(project["activeDisputeId"] is None and not project["completed"]
@@ -585,13 +600,7 @@ def decide_by_referendum(anonymous, client, coordinator, worker, dispute_id, pro
     require(late["receipt"]["outcome"]["code"] == "invalid_dispute_target", "a resolved dispute took a claim")
     deadline = time.monotonic() + 60
     while True:
-        kinds, cursor = set(), 0
-        while True:
-            page = client.request("GET", f"/api/notifications?after={cursor}")
-            kinds |= {item["event"]["kind"] for item in page["notifications"]}
-            if not page["notifications"] or page["nextCursor"] == cursor:
-                break
-            cursor = page["nextCursor"]
+        kinds = {event["kind"] for event in notified(client)}
         if {"DisputeClaimRejected", "DisputeClaimApproved", "DisputeResolved"} <= kinds:
             break
         require(time.monotonic() < deadline, f"the client was told only {sorted(kinds)}")
@@ -1176,10 +1185,17 @@ if __name__ == "__main__":
                              "example under examples/")
     parser.add_argument("--kreivo-snapshot", type=Path, required=True,
                         help="the snapshot of Kreivo the API forks")
+    parser.add_argument("--scenario", action="append",
+                        help="run only this scenario; repeat to run several")
     arguments = parser.parse_args()
+    scenarios = (exercise, exercise_multi_milestone, exercise_dispute, exercise_auxiliary,
+                 seed_development_actors, stop_the_provider_mid_command)
+    if arguments.scenario:
+        require(set(arguments.scenario) <= {scenario.__name__ for scenario in scenarios},
+                f"the scenarios are {', '.join(scenario.__name__ for scenario in scenarios)}")
+        scenarios = tuple(scenario for scenario in scenarios if scenario.__name__ in arguments.scenario)
     for binary in ("api", "examples/soft_passkey"):
         require((arguments.binaries / binary).is_file(),
                 f"{arguments.binaries / binary} is missing (see CONTRIBUTING.md)")
-    for scenario in (exercise, exercise_multi_milestone, exercise_dispute, exercise_auxiliary,
-                     seed_development_actors, stop_the_provider_mid_command):
+    for scenario in scenarios:
         run_on_fork(arguments.binaries.resolve(), arguments.kreivo_snapshot.resolve(), scenario)

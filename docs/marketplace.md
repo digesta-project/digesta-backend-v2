@@ -248,8 +248,11 @@ Only while that rejection remains current, the client or coordinator may call
 `POST /api/disputes/{disputeId}/response` once with an evidence reference.
 A coordinator who is not on the project resolves the case with
 `POST /api/disputes/{disputeId}/resolution` and `{"workerPercent":40}`, from 0
-to 100, once the other party has responded or three days have passed since
-the opening; before then the decision fails with `dispute_answer_pending`.
+to 100, once the other party has responded with
+`POST /api/disputes/{disputeId}/response` (an argument is not a response) or
+three days have passed since the opening; before then the decision fails with
+`dispute_answer_pending`. The days are the chain's: on a fork, whose clock
+moves a block with every transaction, they pass sooner.
 `GET /api/disputes?status=Open` lists the open cases. Anyone on the project
 (its client, its coordinator, a worker assigned to it) gets
 `dispute_party_cannot_decide`, and anyone else who is not in coordinator mode
@@ -279,8 +282,8 @@ payments, the coordinator's fee and each worker's budget, is paid that share,
 rounded down, and the client gets the rest of the milestone's escrow. The
 dispute and the milestone become `Resolved`, the dispute shows the decision in
 `resolution`, and the next milestone starts or the project completes. The
-contracts refuse a decision from anyone on the project, from an account that is the project's client or
-coordinator, and a second decision.
+contracts refuse a decision from anyone on the project, and a second
+decision.
 
 ## Run the executable flow
 

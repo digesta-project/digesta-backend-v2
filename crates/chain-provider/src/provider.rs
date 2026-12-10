@@ -119,10 +119,13 @@ pub struct Config {
     /// The ID of a community to set up on the fork, with a usage
     /// subscription, and to make every account a member of, so that fees come
     /// from its pool as on Kreivo. Without one, accounts pay their own fees.
-    /// The community's account then decides the Dao's disputes.
     pub community: Option<u16>,
     /// The referendum track the community is registered with.
     pub track: crate::Track,
+    /// Whether the community's account becomes the Dao's governance, so
+    /// that its referenda decide disputes. Without it the operator, and the
+    /// coordinators off a project, decide. It needs a community.
+    pub governance: bool,
 }
 
 /// A pass session the provider can sign with.
@@ -383,6 +386,9 @@ impl Provider {
     /// used, if the saved state belongs to another operator, or if a first
     /// start is given no device.
     pub async fn open(config: Config, operator_device: Option<&Key>) -> Result<Self, Error> {
+        if config.governance && config.community.is_none() {
+            return Err(Error::Invariant("governance needs a community"));
+        }
         std::fs::create_dir_all(&config.data_dir)?;
         let resumed = Self::saved(&config.data_dir);
         // A saved state resumes with the fork saved with it, or not at all.
@@ -452,9 +458,12 @@ impl Provider {
             }
             provider.check_contracts(&config, state.dao).await?;
             provider.replace(state)?;
-            // A fork saved before the community became governance would
-            // leave the operator deciding its disputes.
-            let decider = config.community.map_or(operator, community_account);
+            // A fork saved with another setting for governance would leave
+            // the wrong account deciding disputes.
+            let decider = config
+                .community
+                .filter(|_| config.governance)
+                .map_or(operator, community_account);
             if provider.dispute_resolver().await? != decider {
                 return Err(Error::Invariant(
                     "the saved fork's disputes are decided by another account: start a new fork",
@@ -533,7 +542,7 @@ impl Provider {
             message("configure_accounting", config.mock_funding),
         ];
         // The community's referenda decide disputes in place of the operator.
-        if let Some(community) = config.community {
+        if let Some(community) = config.community.filter(|_| config.governance) {
             configuration.push(message("set_governance", community_account(community)));
         }
         for input in configuration {
@@ -1571,16 +1580,16 @@ impl Provider {
             .map_err(Error::Provider)
     }
 
-    /// Up to 100 disputes whose latest claim stands at `status`, as the
-    /// provider last saw it: at most a tick old.
+    /// Up to 100 disputes that `listing` selects, newest first. Claims are
+    /// as the provider last saw them: at most a tick old.
     ///
     /// # Errors
     /// Fails while the provider is stopped.
-    pub async fn claimed_disputes(
+    pub async fn disputes(
         &self,
-        status: protocol::ClaimStatus,
+        listing: crate::DisputeListing,
     ) -> Result<Vec<protocol::Dispute>, Error> {
-        self.read(move |reader, state| reads::claimed(reader, state, status))
+        self.read(move |reader, state| reads::listed(reader, state, listing))
             .await
             .map_err(Error::Provider)
     }

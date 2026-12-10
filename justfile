@@ -59,9 +59,11 @@ e2e snapshot=env("KREIVO_FORK_SNAPSHOT", ""): (require "cargo" "python3" "initdb
     cargo build -p api --release --locked
     cargo test -p api --release --locked --no-run
     target="$(cargo metadata --no-deps --format-version 1 --locked | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
-    env -u KREIVO_COMMUNITY python3 tools/e2e.py --binaries "$target/release" --kreivo-snapshot "$snapshot"
-    # A short track, so that referenda end within the scenario.
-    KREIVO_COMMUNITY=4242 KREIVO_COMMUNITY_TRACK=prepare=2,decision=20,confirm=2,approval=50-50,support=1-1 \
+    env -u KREIVO_COMMUNITY -u KREIVO_COMMUNITY_GOVERNANCE python3 tools/e2e.py --binaries "$target/release" --kreivo-snapshot "$snapshot"
+    # The community governs, on a short track, so that referenda end within
+    # the scenario.
+    KREIVO_COMMUNITY=4242 KREIVO_COMMUNITY_GOVERNANCE=true \
+      KREIVO_COMMUNITY_TRACK=prepare=2,decision=20,confirm=2,approval=50-50,support=1-1 \
       python3 tools/e2e.py --binaries "$target/release" --kreivo-snapshot "$snapshot"
 
 # cargo-deny and cargo-audit; fails if either fails.

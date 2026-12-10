@@ -405,7 +405,7 @@ def exercise_dispute(base, admin_password, _api):
     resolution_path = f"/api/admin/disputes/{dispute_id}/resolution"
     client.request("POST", resolution_path, {"workerPercent": 37}, 403)
     admin.request("POST", resolution_path, {"workerPercent": 101}, 400)
-    if os.environ.get("KREIVO_COMMUNITY"):
+    if os.environ.get("KREIVO_COMMUNITY_GOVERNANCE") == "true":
         # The community's referenda decide in the operator's place.
         refused = admin.command("POST", resolution_path, {"workerPercent": 37}, expected_outcome="Failed")
         require(refused["receipt"]["outcome"]["code"] == "dispute_resolver_required",
@@ -426,18 +426,45 @@ def exercise_dispute(base, admin_password, _api):
             and [(c["workerPercent"], c["status"], c["referendum"]) for c in case["claims"]]
             == [(30, "Requested", None), (60, "Requested", None), (20, "Closed", None)],
             f"the requests stand as {case['claims']}")
-    # The operator decides while the Dao has no governance: 37 % of the
-    # coordinator's fee of 100 and the worker's budget of 900, and the rest of
-    # the milestone's 1000 back to the client, who paid 2000 for both.
-    admin.command("POST", resolution_path, {"workerPercent": 37})
+    # A coordinator off the project decides while the Dao has no governance,
+    # once the other party answered: 37 % of the coordinator's fee of 100 and
+    # the worker's budget of 900, and the rest of the milestone's 1000 back to
+    # the client, who paid 2000 for both.
+    decide = f"/api/disputes/{dispute_id}/resolution"
+    password = secrets.token_urlsafe(24)
+    deciders = []
+    for name in ("decider", "outsider"):
+        actor = Client(base)
+        actor.authenticate("/api/auth/register", {"username": name + secrets.token_hex(4),
+                                                  "password": password, "displayName": name})
+        deciders.append(actor)
+    decider, outsider = deciders
+    decider.command("POST", "/api/workers", {
+        "displayName": "decider", "qualifications": {"roleIds": [3], "skillIds": [1]},
+        "calendar": {"defaultWeeklyMinutes": 600, "overrides": []},
+    })
+    admin.command("POST", "/api/admin/coordinators", {"account": decider.session["accountId"]})
+    decider.command("PUT", "/api/workers/me/mode", {"mode": "Coordinator"})
+    anonymous.request("POST", decide, {"workerPercent": 37}, 401)
+    for actor, code in ((decider, "dispute_answer_pending"), (outsider, "dispute_resolver_required"),
+                        (coordinator, "dispute_party_cannot_decide"), (worker, "dispute_party_cannot_decide"),
+                        (client, "dispute_party_cannot_decide")):
+        refused = actor.command("POST", decide, {"workerPercent": 37}, expected_outcome="Failed")
+        require(refused["receipt"]["outcome"]["code"] == code,
+                f"expected {code}, got {refused['receipt']['outcome'].get('code')}")
+    listed = anonymous.request("GET", "/api/disputes?status=Open")
+    require([item["disputeId"] for item in listed] == [dispute_id], "the open disputes are not listed")
+    anonymous.request("GET", "/api/disputes?status=Open&claim=Requested", expected=400)
+    coordinator.command("POST", f"/api/disputes/{dispute_id}/response", {"evidence": reference})
+    decider.command("POST", decide, {"workerPercent": 37})
+    require(anonymous.request("GET", "/api/disputes?status=Open") == [], "a resolved dispute is listed open")
     balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in (client, coordinator, worker)]
     require(balances == [8630, 37, 333], f"the split paid {balances}")
     case = anonymous.request("GET", f"/api/disputes/{dispute_id}")
     resolution = case["dispute"]["resolution"]
     require(case["dispute"]["status"] == "Resolved" and resolution["workerPercent"] == 37,
             "the dispute does not show its decision")
-    require(resolution["decidedBy"] not in (client.session["accountId"], coordinator.session["accountId"]),
-            "a party decided the dispute")
+    require(resolution["decidedBy"] == decider.session["accountId"], "the coordinator did not decide")
     require(case["milestone"]["status"] == "Resolved" and not case["milestone"]["frozen"],
             "the milestone stayed disputed")
     deadline = time.monotonic() + 60

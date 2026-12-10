@@ -58,9 +58,14 @@ optional:
   to. Its pool then pays the accounts' fees, as for the members of a
   subscribed community on Kreivo. Without it accounts pay their own fees from
   the balance they are given. Storage deposits come from that balance either
-  way. The community's account becomes the Dao's governance, which decides
-  disputes in the operator's place. The community is set up at the first
-  start only: a saved fork starts again only with the same setting.
+  way. The community is set up at the first start only: a saved fork starts
+  again only with the same setting.
+- `KREIVO_COMMUNITY_GOVERNANCE` (optional, `true` or `false`, default
+  `false`): whether the community's account becomes the Dao's governance at
+  the first start, so that only its referenda decide disputes. Without it the
+  operator and any coordinator off the project decide. It needs
+  `KREIVO_COMMUNITY`, and a saved fork starts again only with the same
+  setting.
 - `KREIVO_COMMUNITY_TRACK` (optional): how the community's referenda decide,
   as comma-separated settings over the defaults. `prepare`, `decision` and
   `confirm` count relay-chain blocks of six seconds (defaults 28800, 72000

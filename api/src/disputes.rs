@@ -141,24 +141,31 @@ pub(crate) async fn vote(
     })
 }
 
-/// Which disputes to list.
+/// Which disputes to list: exactly one of the two.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Listing {
     /// The status of their latest claim.
-    claim: protocol::ClaimStatus,
+    claim: Option<protocol::ClaimStatus>,
+    /// Their own status, such as `Open` for coordinators to decide.
+    status: Option<protocol::DisputeStatus>,
 }
 
-/// The disputes whose latest claim stands at a status, such as those the
-/// members vote on now: the cases without their milestones, which
+/// Disputes by their status, or by their latest claim's, such as those
+/// coordinators may decide: the cases without their milestones, which
 /// `GET /api/disputes/{disputeId}` adds.
 pub(crate) async fn list(
     State(app): State<Arc<App>>,
     axum::extract::Query(listing): axum::extract::Query<Listing>,
 ) -> Result<Json<Vec<protocol::Dispute>>, Error> {
+    let listing = match (listing.claim, listing.status) {
+        (Some(claim), None) => chain_provider::DisputeListing::Claim(claim),
+        (None, Some(status)) => chain_provider::DisputeListing::Status(status),
+        _ => return Err(Error::Invalid),
+    };
     let disputes = app
         .chain
-        .claimed_disputes(listing.claim)
+        .disputes(listing)
         .await
         .map_err(crate::auth::chain_error)?;
     Ok(Json(disputes))

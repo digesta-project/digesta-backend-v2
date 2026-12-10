@@ -246,16 +246,23 @@ Only while that rejection remains current, the client or coordinator may call
 `disputeId` is in the receipt. Anyone can then call
 `GET /api/disputes/{disputeId}` without login. The other party may call
 `POST /api/disputes/{disputeId}/response` once with an evidence reference.
-An administrator resolves the case with
-`POST /api/admin/disputes/{disputeId}/resolution` and `{"workerPercent":40}`,
-from 0 to 100, while the Dao has no governance; with `KREIVO_COMMUNITY` the
-community's account is its governance, and the decision fails with
-`dispute_resolver_required`. `decider` in the case says which applies.
+A coordinator who is not on the project resolves the case with
+`POST /api/disputes/{disputeId}/resolution` and `{"workerPercent":40}`, from 0
+to 100, once the other party has responded or three days have passed since
+the opening; before then the decision fails with `dispute_answer_pending`.
+`GET /api/disputes?status=Open` lists the open cases. Anyone on the project
+(its client, its coordinator, a worker assigned to it) gets
+`dispute_party_cannot_decide`, and anyone else who is not in coordinator mode
+`dispute_resolver_required`. An administrator may decide at any time with
+`POST /api/admin/disputes/{disputeId}/resolution`, as the operator. With
+`KREIVO_COMMUNITY_GOVERNANCE=true` the community's account is the Dao's
+governance, and then only its referenda decide; `decider` in the case says
+which applies.
 
 Either party may claim a share with
 `POST /api/disputes/{disputeId}/claims` and `{"workerPercent":40}`, or with
-`workerPercent` in the opening. Without a community a claim is a request the
-operator sees in the case's `claims`. With one, it is a community referendum,
+`workerPercent` in the opening. Without governance a claim is a request the
+deciding coordinator sees in the case's `claims`. Under governance it is a community referendum,
 submitted with the party's session, its decision deposit placed at once. The
 track's preparation period is the other party's time to answer; then the
 claim is `Deciding`, `GET /api/disputes?claim=Deciding` lists it, and proven
@@ -272,7 +279,7 @@ payments, the coordinator's fee and each worker's budget, is paid that share,
 rounded down, and the client gets the rest of the milestone's escrow. The
 dispute and the milestone become `Resolved`, the dispute shows the decision in
 `resolution`, and the next milestone starts or the project completes. The
-contracts refuse a decision from an account that is the project's client or
+contracts refuse a decision from anyone on the project, from an account that is the project's client or
 coordinator, and a second decision.
 
 ## Run the executable flow

@@ -160,6 +160,7 @@ fn marketplace_routes() -> Router<Arc<App>> {
             get(crate::disputes::conversations::presentation),
         )
         .route("/api/disputes/{disputeId}/response", post(command))
+        .route("/api/disputes/{disputeId}/resolution", post(command))
         .route("/api/disputes/{disputeId}/claims", post(command))
         .route("/api/disputes/{disputeId}/votes", post(command))
         .route(
@@ -938,6 +939,12 @@ async fn command(
             ProviderCommand::SetCompensationPolicy(json(&headers, &body)?)
         }
         "/api/admin/disputes/{disputeId}/resolution" => {
+            if !session.view.is_admin {
+                return Err(Error::Forbidden);
+            }
+            crate::disputes::resolution(&app, id("disputeId")?, json(&headers, &body)?).await?
+        }
+        "/api/disputes/{disputeId}/resolution" => {
             crate::disputes::resolution(&app, id("disputeId")?, json(&headers, &body)?).await?
         }
         "/api/admin/fund" if app.config.enable_mock_funding => {

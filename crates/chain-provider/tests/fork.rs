@@ -60,6 +60,7 @@ async fn provider_from(
             operator_user: OPERATOR.into(),
             community: None,
             track: chain_provider::Track::default(),
+            governance: false,
         },
         Some(&operator),
     )
@@ -98,6 +99,8 @@ async fn provider_in(data_dir: PathBuf, community: Option<u16>) -> Outcome<Provi
             operator_user: OPERATOR.into(),
             community,
             track: chain_provider::Track::default(),
+            // The community's referenda decide, as they may be configured to.
+            governance: community.is_some(),
         },
         Some(&key(1)?),
     )

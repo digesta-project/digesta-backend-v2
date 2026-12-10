@@ -2889,13 +2889,25 @@
         "tags": [
           "Marketplace"
         ],
-        "summary": "List the disputes whose latest claim stands at a status, without login",
+        "summary": "List disputes by status or by their latest claim, without login",
         "security": [],
         "parameters": [
           {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Open",
+                "Resolved"
+              ]
+            }
+          },
+          {
             "name": "claim",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "$ref": "#/components/schemas/ClaimStatus"
             }
@@ -2923,7 +2935,7 @@
             "$ref": "#/components/responses/BadRequest"
           }
         },
-        "description": "For example ?claim=Deciding, the disputes members vote on now. Statuses are at most 30 seconds old. Each item is the case as the chain holds it, at most 100: evidence is its stored commitment, not the resolved text, and the milestone is left out. GET /api/disputes/{disputeId} gives both."
+        "description": "Exactly one of status and claim. ?status=Open lists the disputes coordinators may decide; ?claim=Deciding those members vote on under governance, at most 30 seconds old. Each item is the case as the chain holds it, newest first, at most 100: evidence is its stored commitment, not the resolved text, and the milestone is left out. GET /api/disputes/{disputeId} gives both."
       }
     },
     "/api/disputes/{disputeId}/response": {
@@ -5896,7 +5908,7 @@
           "Administration"
         ],
         "summary": "Resolve a dispute by splitting the milestone's escrow",
-        "description": "Administrator only, while the Dao has no governance; the contracts check it again and refuse an operator who is the project's client or coordinator. Each of the disputed milestone's payments is paid workerPercent of its amount, rounded down, and the client gets the rest of the milestone's escrow. The dispute and the milestone become Resolved and the project continues.",
+        "description": "Administrator only; the operator decides. Allowed while the Dao has no governance, at any time. Each of the disputed milestone's payments is paid workerPercent of its amount, rounded down, and the client gets the rest of the milestone's escrow. The dispute and the milestone become Resolved and the project continues.",
         "security": [
           {
             "sessionCookie": [],
@@ -6109,6 +6121,79 @@
           }
         },
         "deprecated": true
+      }
+    },
+    "/api/disputes/{disputeId}/resolution": {
+      "post": {
+        "operationId": "decideDispute",
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Decide a dispute as a coordinator off the project",
+        "description": "Any signed-in account may ask; the contracts decide. While the Dao has no governance, an account in coordinator mode that is not on the project (not its client, its coordinator nor a worker assigned to any of its milestones) may decide once the other party has responded or three days have passed since the opening. The receipt fails with dispute_answer_pending before then, dispute_party_cannot_decide for anyone on the project, and dispute_resolver_required for anyone else or under governance. An administrator deciding here decides as the operator. Each of the disputed milestone's payments is paid workerPercent of its amount, rounded down, and the client gets the rest of the milestone's escrow; resolution.decidedBy names the decider.",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Operation durably accepted. Poll its ID; acknowledgement is not execution success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationRef"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/CapacityExceeded"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DisputeId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveDisputeRequest"
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -9611,7 +9696,7 @@
               "Operator",
               "Community"
             ],
-            "description": "Who decides the dispute: the operator, through the administrators' resolution, or the community, by referendum on a party's claim."
+            "description": "The Dao's dispute resolver: the operator, through the administrators' resolution, or the community, by referendum on a party's claim, once it governs. While it is the operator, a coordinator off the project may also decide, through POST /api/disputes/{disputeId}/resolution."
           },
           "claims": {
             "type": "array",

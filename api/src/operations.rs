@@ -50,7 +50,6 @@ fn privileged(command: &ProviderCommand) -> bool {
             | ProviderCommand::DecideSkillRequest(_)
             | ProviderCommand::SetScorePolicy(_)
             | ProviderCommand::SetCompensationPolicy(_)
-            | ProviderCommand::ResolveDispute { .. }
     )
 }
 
@@ -186,8 +185,10 @@ async fn authorize_project(
             let case = crate::disputes::read(app, *dispute_id).await?;
             case.dispute.opened_by == account || case.dispute.counterparty == account
         }
-        // Any member may vote; the provider admits proven members only.
-        ProviderCommand::VoteOnDisputeClaim { .. } => true,
+        // Any member may vote; the provider admits proven members only. The
+        // contracts decide who may resolve: the operator, or a coordinator
+        // off the project once the dispute was answered.
+        ProviderCommand::VoteOnDisputeClaim { .. } | ProviderCommand::ResolveDispute { .. } => true,
         ProviderCommand::RespondDispute { dispute_id, .. }
         | ProviderCommand::RespondDisputeCommitted { dispute_id, .. } => {
             crate::disputes::read(app, *dispute_id)
@@ -243,9 +244,14 @@ pub(crate) async fn enqueue(
         .await?;
         return Err(error);
     }
+    // An administrator cancels a withdrawal and decides a dispute as the
+    // operator; anyone else as themselves.
     let (wallet, account) = if privileged(&command)
-        || (session.view.is_admin && matches!(command, ProviderCommand::CancelWithdrawal { .. }))
-    {
+        || (session.view.is_admin
+            && matches!(
+                command,
+                ProviderCommand::CancelWithdrawal { .. } | ProviderCommand::ResolveDispute { .. }
+            )) {
         let system: WalletView = app.get("/internal/system-wallet").await?;
         let info: ProviderInfo = app.chain.info().await?;
         if system.principal_id.is_some()

@@ -34,6 +34,12 @@ def main():
         raise SystemExit("Unknown contract bundle")
     if args.pin and args.contract:
         raise SystemExit("--pin builds every bundle")
+    toolchain = manifest["contractToolchain"]
+    version = subprocess.run(["cargo", "+" + toolchain["rust"], "contract", "--version"],
+                             capture_output=True, text=True, check=True).stdout
+    # build.sh picks the Rust toolchain; the cargo-contract installed must be the manifest's.
+    if f"contract {toolchain['cargoContract']}-" not in version:
+        raise SystemExit(f"cargo-contract {toolchain['cargoContract']} is required, found: {version.strip()}")
     checkout = str(args.source.resolve())
     commit = manifest["sourceCommit"]
     if args.pin:

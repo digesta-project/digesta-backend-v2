@@ -29,8 +29,8 @@ base64.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true }
-webauthn-authenticator-rs = { version = "=0.5.5", default-features = false, features = ["softpasskey"] }
-webauthn-rs-proto = "=0.5.5"
+webauthn-authenticator-rs = { version = "=0.6.2", default-features = false, features = ["softpasskey"] }
+webauthn-rs-proto = "=0.6.2"
 url.workspace = true
 
 # The crate keeps its own lint set instead of the workspace lints.

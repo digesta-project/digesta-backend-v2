@@ -928,6 +928,12 @@ mod tests {
         assert_eq!(shell.receipts.len(), 1);
         assert_eq!(shell.nonce(root), 1);
         assert!(shell.receipts.contains_key(&receipt.operation_id));
+        // The receipt covers its own event only; the seen one comes after it.
+        assert_eq!(
+            (receipt.first_event_cursor, receipt.last_event_cursor),
+            (Some(1), Some(1))
+        );
+        assert_eq!(shell.events[1].cursor, 2);
         shell.validate(root)?;
         Ok(())
     }

@@ -24,7 +24,7 @@ sube = { version = "1.0.0", git = "https://github.com/virto-network/virto-sdk", 
 pass = { version = "0.1.0", git = "https://github.com/virto-network/virto-sdk", rev = "761e80ae89d51acb73eaaf7f568acc100e6b69fe", default-features = false, features = ["std"] }
 libwallet = { version = "0.4.0", git = "https://github.com/virto-network/virto-sdk", rev = "761e80ae89d51acb73eaaf7f568acc100e6b69fe", default-features = false, features = ["sr25519", "rand"] }
 smol = "2.0.2"
-blake2 = { version = "0.10.6", default-features = false }
+blake2 = { version = "0.11.0", default-features = false }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "signal"] }
 sqlx = { version = "=0.9.0", git = "https://github.com/transact-rs/sqlx", branch = "main", default-features = false, features = ["runtime-tokio"] }
@@ -45,7 +45,7 @@ rand = "0.10.3"
 parity-scale-codec = { version = "3.7.5", features = ["derive"] }
 zeroize = { version = "1.9.0", features = ["derive"] }
 argon2 = { version = "0.5.3", default-features = false, features = ["std", "zeroize"] }
-sha2 = "0.10.9"
+sha2 = "0.11.0"
 time = { version = "0.3.55", default-features = false, features = ["parsing", "large-dates"] }
 
 [workspace.lints.rust]

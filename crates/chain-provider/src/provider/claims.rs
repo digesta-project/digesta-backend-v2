@@ -809,6 +809,7 @@ fn definite_error(error: &Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{APPLIED_WITHIN, ClaimStatus, Referendum, event_id, moves, status_of};
+    use protocol::OperationId;
 
     #[test]
     fn a_failed_claim_only_becomes_approved() {
@@ -878,5 +879,14 @@ mod tests {
     fn chain_events_have_distinct_ids() {
         assert_ne!(event_id(&[b"a", b"bc"]), event_id(&[b"ab", b"c"]));
         assert_eq!(event_id(&[b"x"]), event_id(&[b"x"]));
+        // SHA-256 of the domain, then each part after its length, computed
+        // apart with Python's hashlib.
+        assert_eq!(
+            event_id(&[b"a", b"bc"]),
+            OperationId::from_bytes([
+                0x85, 0x21, 0x10, 0xa0, 0x68, 0xd4, 0x1d, 0x6c, 0xb3, 0x0d, 0x65, 0xb7, 0xce, 0x7b,
+                0x6c, 0x2c
+            ])
+        );
     }
 }

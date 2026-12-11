@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::{DEPOSIT_PER_ENTRY, Provider, Unsaved, community_account, definite};
-use crate::transport::execution::{Effect, PreparedExecution};
+use crate::transport::execution::{Effect, PreparedExecution, Shell};
 use crate::{Account, Error, State, facts, reads, routing};
 
 /// The claims on one dispute.
@@ -145,17 +145,32 @@ pub(super) struct Seen {
     effect: Effect,
 }
 
-/// Record the events in `seen` in `state`.
-fn record(state: &mut State, seen: Vec<Seen>, at: UnixSeconds) -> Result<(), Error> {
+/// Record the events in `seen` in `shell`.
+fn record(shell: &mut Shell, seen: Vec<Seen>, at: UnixSeconds) -> Result<(), Error> {
     for Seen {
         operation,
         project,
         effect,
     } in seen
     {
-        state.shell.record(operation, project, effect, at)?;
+        shell.record(operation, project, effect, at)?;
     }
     Ok(())
+}
+
+/// Complete `pending` with `transition`, then record the events its checks
+/// saw on the chain. In this order: an event recorded first would make the
+/// command's completion stale.
+fn finish(
+    shell: &mut Shell,
+    pending: PreparedExecution,
+    transition: Result<Effect, &'static str>,
+    seen: Vec<Seen>,
+    at: UnixSeconds,
+) -> Result<OperationReceipt, Error> {
+    let receipt = shell.complete(pending, transition)?;
+    record(shell, seen, at)?;
+    Ok(receipt)
 }
 
 /// What a claim or a vote will send, once its checks passed.
@@ -641,8 +656,7 @@ impl Provider {
             recipients,
             allocated_task_id: None,
         });
-        let receipt = state.shell.complete(pending, transition)?;
-        record(&mut state, seen, at)?;
+        let receipt = finish(&mut state.shell, pending, transition, seen, at)?;
         self.commit(state, sends).await?;
         if let Some(guard) = unsaved {
             guard.disarm();
@@ -709,7 +723,7 @@ impl Provider {
                 DomainEventKind::DisputeClaimFailed
             }
         };
-        record(state, seen, at)?;
+        record(&mut state.shell, seen, at)?;
         state.shell.record(
             event_id(&[b"opening-claim", dispute.as_bytes()]),
             case.dispute.project_id,
@@ -749,7 +763,7 @@ impl Provider {
             let id = case.dispute.dispute_id;
             let mut seen = Vec::new();
             changed |= self.refresh(&mut state, &case, &mut seen).await?;
-            record(&mut state, seen, at)?;
+            record(&mut state.shell, seen, at)?;
             let entry = state
                 .claims
                 .get_mut(&id)
@@ -808,7 +822,9 @@ fn definite_error(error: &Error) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{APPLIED_WITHIN, ClaimStatus, Referendum, event_id, moves, status_of};
+    use super::{
+        APPLIED_WITHIN, ClaimStatus, Referendum, Seen, event_id, finish, moves, status_of,
+    };
 
     #[test]
     fn a_failed_claim_only_becomes_approved() {
@@ -878,5 +894,41 @@ mod tests {
     fn chain_events_have_distinct_ids() {
         assert_ne!(event_id(&[b"a", b"bc"]), event_id(&[b"ab", b"c"]));
         assert_eq!(event_id(&[b"x"]), event_id(&[b"x"]));
+    }
+
+    #[test]
+    fn a_command_completes_before_the_chain_events_its_checks_saw() -> Result<(), crate::Error> {
+        use crate::transport::execution::tests::{call, prepared};
+        use crate::transport::execution::{Effect, Shell};
+        use protocol::{AccountId32, DomainEventKind, EntityId, UnixSeconds};
+
+        let root = AccountId32::from_bytes([1; 32]);
+        let mut shell = Shell::new(root)?;
+        let pending = prepared(&shell, call(&shell, 1)?)?;
+        // An earlier claim's end, which this command saw before the watcher.
+        let seen = vec![Seen {
+            operation: event_id(&[b"referendum", &7_u32.to_le_bytes(), b"Deciding-Rejected"]),
+            project: EntityId::from_bytes([2; 16]),
+            effect: Effect::new(DomainEventKind::DisputeClaimRejected, None, root),
+        }];
+        let transition = Ok(Effect::new(
+            DomainEventKind::DisputeClaimSubmitted,
+            None,
+            root,
+        ));
+        let receipt = finish(&mut shell, pending, transition, seen, UnixSeconds::new(100))?;
+        let kinds: Vec<_> = shell.events.iter().map(|event| event.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                DomainEventKind::DisputeClaimSubmitted,
+                DomainEventKind::DisputeClaimRejected
+            ]
+        );
+        assert_eq!(shell.receipts.len(), 1);
+        assert_eq!(shell.nonce(root), 1);
+        assert!(shell.receipts.contains_key(&receipt.operation_id));
+        shell.validate(root)?;
+        Ok(())
     }
 }

@@ -311,6 +311,53 @@ async fn credential_ids(app: &App, principal: PrincipalId) -> Result<Vec<Vec<u8>
         .collect()
 }
 
+/// The options a browser creates a passkey from. The chain takes P-256 keys
+/// only, and the user must be verified.
+fn creation_options(
+    party: &RelyingParty,
+    user_id: &[u8],
+    username: &str,
+    display_name: &str,
+    challenge: &[u8],
+    excluded: &[Vec<u8>],
+) -> Result<CreationChallengeResponse, Error> {
+    Ok(serde_json::from_value(json!({"publicKey": {
+        "rp": {"id": party.id, "name": party.id},
+        "user": {
+            "id": URL_SAFE_NO_PAD.encode(user_id),
+            "name": username,
+            "displayName": display_name,
+        },
+        "challenge": URL_SAFE_NO_PAD.encode(challenge),
+        "pubKeyCredParams": [{"type": "public-key", "alg": -7}],
+        "timeout": CEREMONY_SECONDS * 1000,
+        "attestation": "none",
+        "excludeCredentials": descriptors(excluded),
+        "authenticatorSelection": {"userVerification": "required", "requireResidentKey": false},
+    }}))?)
+}
+
+/// The options a browser signs a login with, by any of `allowed`.
+fn request_options(
+    party: &RelyingParty,
+    challenge: &[u8],
+    allowed: &[Vec<u8>],
+) -> Result<RequestChallengeResponse, Error> {
+    Ok(serde_json::from_value(json!({"publicKey": {
+        "challenge": URL_SAFE_NO_PAD.encode(challenge),
+        "timeout": CEREMONY_SECONDS * 1000,
+        "rpId": party.id,
+        "allowCredentials": descriptors(allowed),
+        "userVerification": "required",
+    }}))?)
+}
+
+fn descriptors(ids: &[Vec<u8>]) -> Vec<serde_json::Value> {
+    ids.iter()
+        .map(|id| json!({"type": "public-key", "id": URL_SAFE_NO_PAD.encode(id)}))
+        .collect()
+}
+
 pub(super) async fn register_options(
     app: &App,
     chain: &Chain,
@@ -324,27 +371,14 @@ pub(super) async fn register_options(
         .passkey_enrollment(&username)
         .await
         .map_err(chain_error)?;
-    let party = relying_party();
-    let excluded: Vec<_> = credential_ids(app, principal)
-        .await?
-        .iter()
-        .map(|id| json!({"type": "public-key", "id": URL_SAFE_NO_PAD.encode(id)}))
-        .collect();
-    // The chain takes P-256 keys only, and the user must be verified.
-    let options = serde_json::from_value(json!({"publicKey": {
-        "rp": {"id": party.id, "name": party.id},
-        "user": {
-            "id": URL_SAFE_NO_PAD.encode(principal.into_bytes()),
-            "name": username,
-            "displayName": display_name,
-        },
-        "challenge": URL_SAFE_NO_PAD.encode(enrollment.challenge),
-        "pubKeyCredParams": [{"type": "public-key", "alg": -7}],
-        "timeout": CEREMONY_SECONDS * 1000,
-        "attestation": "none",
-        "excludeCredentials": excluded,
-        "authenticatorSelection": {"userVerification": "required", "requireResidentKey": false},
-    }}))?;
+    let options = creation_options(
+        &relying_party(),
+        &principal.into_bytes(),
+        &username,
+        &display_name,
+        &enrollment.challenge,
+        &credential_ids(app, principal).await?,
+    )?;
     let ceremony_id = begin(
         app,
         Ceremony::Register {
@@ -516,17 +550,7 @@ pub(super) async fn login_options(
         .passkey_login(username, passkey_device(newest))
         .await
         .map_err(chain_error)?;
-    let allowed: Vec<_> = credential_ids
-        .iter()
-        .map(|id| json!({"type": "public-key", "id": URL_SAFE_NO_PAD.encode(id)}))
-        .collect();
-    let options = serde_json::from_value(json!({"publicKey": {
-        "challenge": URL_SAFE_NO_PAD.encode(login.challenge()),
-        "timeout": CEREMONY_SECONDS * 1000,
-        "rpId": relying_party().id,
-        "allowCredentials": allowed,
-        "userVerification": "required",
-    }}))?;
+    let options = request_options(&relying_party(), &login.challenge(), &credential_ids)?;
     let ceremony_id = begin(
         app,
         Ceremony::Login {
@@ -588,4 +612,138 @@ pub(super) async fn login_verify(
     app.audit(Some(&principal.to_string()), None, "passkey_login", "ok")
         .await?;
     Ok(session)
+}
+
+#[cfg(test)]
+mod tests {
+    //! What a browser parses and sends, fixed as JSON: `toJSON()` and
+    //! `parse*OptionsFromJSON()` of `WebAuthn` Level 3 encode bytes as
+    //! unpadded base64url. Each value uses bytes whose base64url differs
+    //! from standard base64.
+    use super::{LoginVerifyRequest, RegisterVerifyRequest, creation_options, request_options};
+    use chain_provider::passkeys::RelyingParty;
+    use serde_json::json;
+
+    const CREDENTIAL: [u8; 4] = [0xfb, 0xff, 0xbf, 0x3e];
+
+    fn party() -> RelyingParty {
+        RelyingParty {
+            id: "example.com".to_owned(),
+            origins: vec!["https://example.com".to_owned()],
+        }
+    }
+
+    #[test]
+    fn creation_options_are_what_a_browser_parses() -> Result<(), crate::state::Error> {
+        let options = creation_options(
+            &party(),
+            &[7; 16],
+            "alice",
+            "Alice",
+            &[1; 32],
+            &[CREDENTIAL.to_vec()],
+        )?;
+        assert_eq!(
+            serde_json::to_value(options)?,
+            json!({"publicKey": {
+                "rp": {"id": "example.com", "name": "example.com"},
+                "user": {"id": "BwcHBwcHBwcHBwcHBwcHBw", "name": "alice", "displayName": "Alice"},
+                "challenge": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+                "pubKeyCredParams": [{"type": "public-key", "alg": -7}],
+                "timeout": 300_000,
+                "attestation": "none",
+                "excludeCredentials": [{"type": "public-key", "id": "-_-_Pg"}],
+                "authenticatorSelection": {"userVerification": "required", "requireResidentKey": false},
+            }})
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn request_options_are_what_a_browser_parses() -> Result<(), crate::state::Error> {
+        let options = request_options(&party(), &[1; 32], &[CREDENTIAL.to_vec()])?;
+        assert_eq!(
+            serde_json::to_value(options)?,
+            json!({"publicKey": {
+                "challenge": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+                "timeout": 300_000,
+                "rpId": "example.com",
+                "allowCredentials": [{"type": "public-key", "id": "-_-_Pg"}],
+                "userVerification": "required",
+            }})
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_browsers_registration_is_read() -> Result<(), serde_json::Error> {
+        let request: RegisterVerifyRequest = serde_json::from_value(json!({
+            "ceremonyId": "c1",
+            "credential": {
+                "id": "-_-_Pg",
+                "rawId": "-_-_Pg",
+                "type": "public-key",
+                "authenticatorAttachment": "platform",
+                "clientExtensionResults": {},
+                "response": {
+                    "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIn0_Pg",
+                    "attestationObject": "o2NmbXT-",
+                    "authenticatorData": "SZYN5fv_BQ",
+                    "transports": ["internal", "hybrid"],
+                    "publicKey": "SZYN5fv_BQ",
+                    "publicKeyAlgorithm": -7,
+                },
+            },
+        }))?;
+        let response = &request.credential.response;
+        assert_eq!(
+            &response.client_data_json[..],
+            b"{\"type\":\"webauthn.create\"}?>"
+        );
+        assert_eq!(
+            &response.attestation_object[..],
+            [0xa3, 0x63, 0x66, 0x6d, 0x74, 0xfe]
+        );
+        assert_eq!(&request.credential.raw_id[..], CREDENTIAL.as_slice());
+        Ok(())
+    }
+
+    #[test]
+    fn a_browsers_login_is_read() -> Result<(), serde_json::Error> {
+        let request: LoginVerifyRequest = serde_json::from_value(json!({
+            "ceremonyId": "c2",
+            "credential": {
+                "id": "-_-_Pg",
+                "rawId": "-_-_Pg",
+                "type": "public-key",
+                "authenticatorAttachment": "cross-platform",
+                "clientExtensionResults": {},
+                "response": {
+                    "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0In0_Pg",
+                    "authenticatorData": "SZYN5fv_BQ",
+                    "signature": "MEUCIf_-AQI",
+                    "userHandle": "BwcHBwcHBwcHBwcHBwcHBw",
+                },
+            },
+        }))?;
+        let response = &request.credential.response;
+        assert_eq!(
+            &response.client_data_json[..],
+            b"{\"type\":\"webauthn.get\"}?>"
+        );
+        assert_eq!(
+            &response.authenticator_data[..],
+            [0x49, 0x96, 0x0d, 0xe5, 0xfb, 0xff, 0x05]
+        );
+        assert_eq!(
+            &response.signature[..],
+            [0x30, 0x45, 0x02, 0x21, 0xff, 0xfe, 0x01, 0x02]
+        );
+        assert_eq!(
+            response.user_handle.as_ref().map(|handle| &handle[..]),
+            Some([7; 16].as_slice())
+        );
+        assert_eq!(&request.credential.raw_id[..], CREDENTIAL.as_slice());
+        Ok(())
+    }
 }

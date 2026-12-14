@@ -161,8 +161,10 @@ dispute, and the provider records how it ends (`DisputeClaimApproved`,
 events no command caused. A claim fails with `dispute_party_required` from a
 non-party, `dispute_claim_live` while another is live, `dispute_claim_failed`
 when its referendum could not be submitted, and `password_session_required`
-from a session a passkey opened. A vote fails with `dispute_claim_not_deciding`,
-`voter_not_eligible` or `dispute_vote_failed`.
+from a session a passkey opened. An account has one chain session, its latest
+login's: after a passkey login its password sessions get
+`password_session_required` too, until the password logs in again. A vote fails with `dispute_claim_not_deciding`,
+`voter_not_eligible`, `dispute_vote_failed` or `password_session_required`.
 The public request never selects a privileged wallet or spoofed origin.
 
 The direct task routes resolve project ownership from provider state and apply the

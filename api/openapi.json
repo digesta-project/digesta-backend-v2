@@ -5982,7 +5982,7 @@
           "Marketplace"
         ],
         "summary": "Claim a split of the disputed milestone's escrow",
-        "description": "A party of the dispute only. Under governance (KREIVO_COMMUNITY_GOVERNANCE), the claim is a referendum, submitted with the party's session and its decision deposit placed at once; members vote on it once its track's preparation period is over, and if it passes the community's account resolves the dispute. One claim is live at a time (dispute_claim_live); after one ends without passing, either party may claim again. A session opened with a passkey cannot claim (password_session_required). Without governance the claim is a request that the deciding coordinator or operator sees, and a party's newer request replaces its older one. A claim that could not be submitted fails with dispute_claim_failed.",
+        "description": "A party of the dispute only. Under governance (KREIVO_COMMUNITY_GOVERNANCE), the claim is a referendum, submitted with the party's session and its decision deposit placed at once; members vote on it once its track's preparation period is over, and if it passes the community's account resolves the dispute. One claim is live at a time (dispute_claim_live); after one ends without passing, either party may claim again. A session opened with a passkey cannot claim (password_session_required), and after a passkey login neither can the account's password sessions until the password logs in again: an account has one chain session, its latest login's. Without governance the claim is a request that the deciding coordinator or operator sees, and a party's newer request replaces its older one. A claim that could not be submitted fails with dispute_claim_failed.",
         "security": [
           {
             "sessionCookie": [],
@@ -6056,7 +6056,7 @@
           "Marketplace"
         ],
         "summary": "Vote on the claim being decided",
-        "description": "A proven member only: the client, coordinator or an assigned worker of a project with an approved proposal (voter_not_eligible). Accepted while the dispute's latest claim is Deciding (dispute_claim_not_deciding). A session opened with a passkey cannot vote (password_session_required). A vote the chain does not take fails with dispute_vote_failed.",
+        "description": "A proven member only: the client, coordinator or an assigned worker of a project with an approved proposal (voter_not_eligible). Accepted while the dispute's latest claim is Deciding (dispute_claim_not_deciding). A session opened with a passkey cannot vote (password_session_required), and after a passkey login neither can the account's password sessions until the password logs in again: an account has one chain session, its latest login's. A vote the chain does not take fails with dispute_vote_failed.",
         "security": [
           {
             "sessionCookie": [],
@@ -6203,7 +6203,7 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "digesta_session",
-        "description": "Opaque session set by registration/login. HttpOnly; SameSite=Lax; Path=/api; lasts as long as the account's session on the chain, at most 15 minutes. Browser fetch uses credentials: include."
+        "description": "Opaque session set by registration/login. HttpOnly; SameSite=Lax; Path=/api; lasts as long as the account's session on the chain, at most 15 minutes. An account has one chain session, its latest login's: every session cookie of the account signs with it, so whether governance calls are allowed follows the latest login, by password or passkey. Browser fetch uses credentials: include."
       },
       "csrfToken": {
         "type": "apiKey",

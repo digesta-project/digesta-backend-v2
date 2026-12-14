@@ -56,6 +56,7 @@ class Client:
             urllib.request.HTTPCookieProcessor(self.cookies),
         )
         self.session = None
+        self.username = None
 
     def request(self, method, path, body=None, expected=200, headers=None, timeout=10):
         fields = {"Origin": self.origin}
@@ -90,6 +91,7 @@ class Client:
             return value
 
     def authenticate(self, path, body):
+        self.username = body.get("username")
         self.session = self.request("POST", path, body, 201 if path.endswith("/register") else 200,
                                     timeout=DEVICE_SECONDS)
         return self.session["accountId"]
@@ -350,10 +352,10 @@ def exercise(base, admin_password, _api):
     client.request("GET", "/api/auth/session", expected=401)
 
 
-def exercise_dispute(base, admin_password, _api):
+def exercise_dispute(base, admin_password, api):
     """Signed public flow: submit, reject, open, freeze, read, answer and resolve,
     then the same on the second milestone."""
-    (client, coordinator, worker, _password, _coordinator_account, worker_account,
+    (client, coordinator, worker, password, _coordinator_account, worker_account,
      project_id, project_path, storage_path, milestone, task) = prepare_single(base, admin_password, 2)
     milestone_path = project_path + "/milestones/" + milestone["milestoneId"]
     reference = {"url": "https://example.test/dispute-evidence"}
@@ -373,8 +375,11 @@ def exercise_dispute(base, admin_password, _api):
     opening = {"projectId": project_id, "milestoneId": milestone["milestoneId"],
                "rejectedSubmissionId": submission_id, "reason": "Written dispute: ipfs://supporting-notes"}
     anonymous.request("POST", "/api/disputes", opening, 401)
-    opened = client.command("POST", "/api/disputes", opening)
-    dispute_id = opened["receipt"]["createdEntityId"]
+    if os.environ.get("KREIVO_COMMUNITY_GOVERNANCE") == "true":
+        dispute_id = open_with_a_passkey(base, api, client, password, opening)
+    else:
+        opened = client.command("POST", "/api/disputes", opening)
+        dispute_id = opened["receipt"]["createdEntityId"]
 
     frozen = client.request("GET", project_path)
     frozen_milestone = frozen["proposals"][0]["milestones"][0]
@@ -531,6 +536,32 @@ def exercise_dispute(base, admin_password, _api):
     for case_id, percent in ((dispute_id, 37), (second_dispute, 100)):
         case = anonymous.request("GET", f"/api/disputes/{case_id}")
         require(case["dispute"]["resolution"]["workerPercent"] == percent, "a dispute lost its decision")
+def open_with_a_passkey(base, api, client, password, opening):
+    """Under governance a claim and a vote are referenda, which a passkey's
+    session cannot sign: it opens the dispute, but without a claim."""
+    passkey, _ = add_a_passkey(api, client, password)
+    with_passkey = log_in_with_the_passkey(base, passkey, client.username, client.session)
+    refused = with_passkey.command("POST", "/api/disputes", {**opening, "workerPercent": 0},
+                                   expected_outcome="Failed")
+    require(refused["receipt"]["outcome"]["code"] == "password_session_required",
+            "a passkey's session opened a dispute with a claim")
+    opened = with_passkey.command("POST", "/api/disputes", opening)
+    dispute_id = opened["receipt"]["createdEntityId"]
+    for path, body in (("claims", {"workerPercent": 0}), ("votes", {"aye": True})):
+        refused = with_passkey.command("POST", f"/api/disputes/{dispute_id}/{path}", body,
+                                       expected_outcome="Failed")
+        require(refused["receipt"]["outcome"]["code"] == "password_session_required",
+                f"a passkey's session was not refused at {path}")
+    # The account's chain session is its latest login's: until the password
+    # logs in again, its password session is refused too.
+    refused = client.command("POST", f"/api/disputes/{dispute_id}/claims", {"workerPercent": 0},
+                             expected_outcome="Failed")
+    require(refused["receipt"]["outcome"]["code"] == "password_session_required",
+            "a password session claimed through a passkey's chain session")
+    client.authenticate("/api/auth/login", {"username": client.username, "password": password})
+    return dispute_id
+
+
 def claim_reaches(anonymous, dispute_id, statuses, timeout=900):
     """The dispute once its latest claim stands at one of `statuses`. The
     provider looks at referenda every 30 seconds, and a referendum's periods

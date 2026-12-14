@@ -31,10 +31,7 @@ struct Request {
     get: Option<RequestChallengeResponse>,
 }
 
-fn answer(
-    passkey: &mut WebauthnAuthenticator<SoftPasskey>,
-    line: &str,
-) -> Outcome<serde_json::Value> {
+fn answer(passkey: &mut SoftPasskey, line: &str) -> Outcome<serde_json::Value> {
     let request: Request = serde_json::from_str(line)?;
     let origin = Url::parse(&request.origin)?;
     match (request.create, request.get) {
@@ -56,7 +53,7 @@ fn answer(
 
 fn main() -> Outcome {
     // It says the user was verified, as after a fingerprint: the API asks for it.
-    let mut passkey = WebauthnAuthenticator::new(SoftPasskey::new(true));
+    let mut passkey = SoftPasskey::new(true);
     let mut output = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
         let reply = answer(&mut passkey, &line?)

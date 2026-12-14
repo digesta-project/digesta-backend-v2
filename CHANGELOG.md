@@ -6,6 +6,9 @@
   With the default, a database with many relations could fill it, and
   PostgreSQL 17.11 then crashed a backend instead of failing its statement
   (#106). It takes effect when the container is recreated.
+- Passkey credentials must encode their bytes in base64url, as
+  `PublicKeyCredential.toJSON()` does. Standard base64 and byte arrays, which
+  the API used to accept, are refused (webauthn-rs-proto 0.6).
 
 ## v0.4.0 (2026-12-10)
 

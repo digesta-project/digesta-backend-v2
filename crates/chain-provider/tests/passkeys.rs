@@ -25,8 +25,8 @@ fn party(id: &str, origin: &str) -> RelyingParty {
 }
 
 /// A new passkey's answer to `CHALLENGE`, and the passkey.
-fn created() -> Result<(Created, WebauthnAuthenticator<SoftPasskey>), Box<dyn Error>> {
-    let mut authenticator = WebauthnAuthenticator::new(SoftPasskey::new(true));
+fn created() -> Result<(Created, SoftPasskey), Box<dyn Error>> {
+    let mut authenticator = SoftPasskey::new(true);
     let options: CreationChallengeResponse = serde_json::from_value(json!({"publicKey": {
         "rp": {"id": "localhost", "name": "Digesta"},
         "user": {"id": URL_SAFE_NO_PAD.encode([7_u8; 16]), "name": "alice", "displayName": "Alice"},

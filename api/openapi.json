@@ -6819,7 +6819,7 @@
           },
           "options": {
             "type": "object",
-            "description": "WebAuthn creation options from the server; pass them to a compatible browser WebAuthn JSON helper.",
+            "description": "WebAuthn creation options from the server, with bytes in unpadded base64url; pass them to PublicKeyCredential.parseCreationOptionsFromJSON.",
             "additionalProperties": true
           }
         }
@@ -6838,7 +6838,7 @@
           },
           "options": {
             "type": "object",
-            "description": "WebAuthn request options from the server; pass them to a compatible browser WebAuthn JSON helper.",
+            "description": "WebAuthn request options from the server, with bytes in unpadded base64url; pass them to PublicKeyCredential.parseRequestOptionsFromJSON.",
             "additionalProperties": true
           }
         }
@@ -6856,7 +6856,7 @@
           },
           "credential": {
             "type": "object",
-            "description": "JSON-serialized WebAuthn credential returned by the browser; the server validates challenge, RP, origin, signature and user verification.",
+            "description": "The browser's credential as PublicKeyCredential.toJSON() gives it: bytes in base64url, with or without padding; standard base64 and byte arrays are refused. The server validates challenge, RP, origin, signature and user verification.",
             "additionalProperties": true
           }
         }

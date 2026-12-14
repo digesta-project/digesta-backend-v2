@@ -415,8 +415,8 @@ pub(super) async fn register_verify(
         return Err(Error::Unauthorized);
     }
     let created = Created {
-        attestation_object: request.credential.response.attestation_object.to_vec(),
-        client_data_json: request.credential.response.client_data_json.to_vec(),
+        attestation_object: request.credential.response.attestation_object.clone(),
+        client_data_json: request.credential.response.client_data_json.clone(),
     };
     let passkey =
         registration(&created, &enrollment.challenge, &relying_party()).map_err(chain_error)?;
@@ -577,13 +577,13 @@ pub(super) async fn login_verify(
         return Err(Error::Unauthorized);
     };
     let asserted = Asserted {
-        authenticator_data: request.credential.response.authenticator_data.to_vec(),
-        client_data_json: request.credential.response.client_data_json.to_vec(),
-        signature: request.credential.response.signature.to_vec(),
+        authenticator_data: request.credential.response.authenticator_data.clone(),
+        client_data_json: request.credential.response.client_data_json.clone(),
+        signature: request.credential.response.signature.clone(),
     };
     let answer = assertion(&asserted, &login.challenge(), &relying_party()).map_err(chain_error)?;
     // The passkey that answered, which must be one of the account's.
-    let answered = request.credential.raw_id.to_vec();
+    let answered = request.credential.raw_id.clone();
     let passkey: String = sqlx::query_scalar(
         "SELECT credential_ref FROM passkey_credentials WHERE principal_id = $1 AND credential_id = $2 AND passkey_json::jsonb ? 'device'",
     )
@@ -745,5 +745,28 @@ mod tests {
         );
         assert_eq!(&request.credential.raw_id[..], CREDENTIAL.as_slice());
         Ok(())
+    }
+
+    #[test]
+    fn bytes_are_read_as_base64url_only() {
+        let read = |raw_id: &str| {
+            serde_json::from_value::<LoginVerifyRequest>(json!({
+                "ceremonyId": "c3",
+                "credential": {
+                    "id": "-_-_Pg",
+                    "rawId": raw_id,
+                    "type": "public-key",
+                    "response": {
+                        "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0In0_Pg",
+                        "authenticatorData": "SZYN5fv_BQ",
+                        "signature": "MEUCIf_-AQI",
+                    },
+                },
+            }))
+        };
+        assert!(read("-_-_Pg").is_ok());
+        assert!(read("-_-_Pg==").is_ok());
+        assert!(read("+/+/Pg").is_err());
+        assert!(read("+/+/Pg==").is_err());
     }
 }

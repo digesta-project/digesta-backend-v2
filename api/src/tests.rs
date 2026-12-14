@@ -2436,7 +2436,7 @@ async fn on_a_fork_a_passkey_logs_in_and_its_session_signs() -> TestResult {
     assert_eq!(response.status(), StatusCode::OK);
     let stray: serde_json::Value = response.json().await?;
     let options: CreationChallengeResponse = serde_json::from_value(stray["options"].clone())?;
-    let credential = WebauthnAuthenticator::new(SoftPasskey::new(true))
+    let credential = SoftPasskey::new(true)
         .do_registration(Url::parse(ORIGIN)?, options)
         .map_err(|error| format!("create: {error:?}"))?;
     let proof = serde_json::json!({"ceremonyId": stray["ceremonyId"], "credential": credential});
@@ -2465,7 +2465,7 @@ async fn on_a_fork_a_passkey_logs_in_and_its_session_signs() -> TestResult {
         .await?;
     assert_eq!(response.status(), StatusCode::OK);
     let registration: serde_json::Value = response.json().await?;
-    let mut authenticator = WebauthnAuthenticator::new(SoftPasskey::new(true));
+    let mut authenticator = SoftPasskey::new(true);
     let origin = Url::parse(ORIGIN)?;
     let options: CreationChallengeResponse =
         serde_json::from_value(registration["options"].clone())?;

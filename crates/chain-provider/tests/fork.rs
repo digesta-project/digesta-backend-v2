@@ -416,7 +416,7 @@ async fn a_passkey_is_added_opens_sessions_and_is_removed() -> Outcome {
         origins: vec!["http://localhost:8088".into()],
     };
     let origin = url::Url::parse("http://localhost:8088")?;
-    let mut authenticator = WebauthnAuthenticator::new(SoftPasskey::new(true));
+    let mut authenticator = SoftPasskey::new(true);
 
     // The passkey is created with the chain's challenge, and the password's
     // device adds it to the account.
@@ -491,7 +491,7 @@ async fn a_passkey_is_added_opens_sessions_and_is_removed() -> Outcome {
 
     // A second passkey. A login asked of it may be answered by the first,
     // once it is bound to the passkey that answered.
-    let mut other = WebauthnAuthenticator::new(SoftPasskey::new(true));
+    let mut other = SoftPasskey::new(true);
     let enrollment = provider.passkey_enrollment("alice").await?;
     let options: CreationChallengeResponse = serde_json::from_value(json!({"publicKey": {
         "rp": {"id": "localhost", "name": "Digesta"},

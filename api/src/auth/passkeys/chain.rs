@@ -697,14 +697,14 @@ mod tests {
         }))?;
         let response = &request.credential.response;
         assert_eq!(
-            response.client_data_json.to_vec(),
+            &response.client_data_json[..],
             b"{\"type\":\"webauthn.create\"}?>"
         );
         assert_eq!(
-            response.attestation_object.to_vec(),
+            &response.attestation_object[..],
             [0xa3, 0x63, 0x66, 0x6d, 0x74, 0xfe]
         );
-        assert_eq!(request.credential.raw_id.to_vec(), CREDENTIAL);
+        assert_eq!(&request.credential.raw_id[..], CREDENTIAL.as_slice());
         Ok(())
     }
 
@@ -728,18 +728,18 @@ mod tests {
         }))?;
         let response = &request.credential.response;
         assert_eq!(
-            response.client_data_json.to_vec(),
+            &response.client_data_json[..],
             b"{\"type\":\"webauthn.get\"}?>"
         );
         assert_eq!(
-            response.authenticator_data.to_vec(),
+            &response.authenticator_data[..],
             [0x49, 0x96, 0x0d, 0xe5, 0xfb, 0xff, 0x05]
         );
         assert_eq!(
-            response.signature.to_vec(),
+            &response.signature[..],
             [0x30, 0x45, 0x02, 0x21, 0xff, 0xfe, 0x01, 0x02]
         );
-        assert_eq!(request.credential.raw_id.to_vec(), CREDENTIAL);
+        assert_eq!(&request.credential.raw_id[..], CREDENTIAL.as_slice());
         Ok(())
     }
 }

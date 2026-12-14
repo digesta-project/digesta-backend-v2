@@ -739,6 +739,10 @@ mod tests {
             &response.signature[..],
             [0x30, 0x45, 0x02, 0x21, 0xff, 0xfe, 0x01, 0x02]
         );
+        assert_eq!(
+            response.user_handle.as_ref().map(|handle| &handle[..]),
+            Some([7; 16].as_slice())
+        );
         assert_eq!(&request.credential.raw_id[..], CREDENTIAL.as_slice());
         Ok(())
     }

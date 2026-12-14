@@ -451,10 +451,11 @@ impl Shell {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use protocol::{CalendarDefinition, Minutes};
-    fn call(shell: &Shell, id: u8) -> Result<VerifiedCall> {
+    /// An unsigned call of the shell's root account, with operation ID `id`.
+    pub(crate) fn call(shell: &Shell, id: u8) -> Result<VerifiedCall> {
         // No signature: the chain verifies the session key's, which the
         // fork tests cover.
         let call = UnsignedContractCallV1::new(
@@ -478,7 +479,8 @@ mod tests {
             seed: [7; 32],
         }
     }
-    fn prepared(shell: &Shell, call: VerifiedCall) -> Result<PreparedExecution> {
+    /// `call`, admitted for execution.
+    pub(crate) fn prepared(shell: &Shell, call: VerifiedCall) -> Result<PreparedExecution> {
         let now = UnixSeconds::new(100);
         match shell.prepare_at(call, inputs(1, now), now)? {
             Admission::Execute(pending) => Ok(*pending),

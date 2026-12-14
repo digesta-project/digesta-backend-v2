@@ -29,5 +29,15 @@ cargo +stable install --git https://github.com/use-ink/cargo-contract \
 python3 bundles/rebuild.py /path/to/contracts --offline
 ```
 
-To take a new commit of the contracts, build them there, copy the bundles and
-the lock file here, update `manifest.json`, and run `rebuild.py`.
+The Project's WASM depends on the absolute path of its source, so the script
+always builds from `/tmp/digesta-contracts`, and refuses to start while that
+exists. To take a new commit of the contracts, pin it with the same script, so
+that the bundles reproduce:
+
+```sh
+python3 bundles/rebuild.py /path/to/contracts --offline --pin <commit>
+```
+
+It replaces the bundles, `contracts.lock` and `manifest.json` here. The
+bundles pinned now, from 1eaa4fa, were built elsewhere: the Dao reproduces
+and the Project does not until the next pin (#98).

@@ -15,7 +15,7 @@ pub(crate) async fn read(
 }
 
 pub(crate) async fn public_read(app: &App, id: EntityId) -> Result<DisputeView, Error> {
-    let (generation, mut view) = present(app, read(app, id).await?).await?;
+    let (generation, mut view) = present(app, &mut read(app, id).await?).await?;
     let _verified_text = crate::evidence::case(app, generation, &mut view).await?;
     Ok(view)
 }
@@ -52,24 +52,26 @@ fn locate<'a>(
 
 /// Public case presentation resolves only the selected frozen milestone title.
 /// Signing aliases and private conversations continue to use `read` directly.
+/// When the case is read again, `view` becomes the newer case, so a caller
+/// that keeps using it answers from the same one.
 pub(crate) async fn present(
     app: &App,
-    mut view: protocol::provider_core::CoreDisputeView,
+    view: &mut protocol::provider_core::CoreDisputeView,
 ) -> Result<(protocol::ProviderInstanceId, DisputeView), Error> {
     let mut attempt = 1;
     let snapshot = loop {
         let snapshot = app.snapshot().await?;
-        if locate(&snapshot, &view).is_some() {
+        if locate(&snapshot, view).is_some() {
             break snapshot;
         }
         if attempt == PRESENT_ATTEMPTS {
             return Err(Error::Dependency);
         }
         attempt += 1;
-        view = read(app, view.dispute.dispute_id).await?;
+        *view = read(app, view.dispute.dispute_id).await?;
     };
     let generation = snapshot.info.provider_instance_id;
-    let (project, proposal) = locate(&snapshot, &view).ok_or(Error::Dependency)?;
+    let (project, proposal) = locate(&snapshot, view).ok_or(Error::Dependency)?;
     let definition = crate::proposal_metadata::definition(
         app,
         generation,
@@ -90,9 +92,10 @@ pub(crate) async fn present(
     Ok((
         generation,
         DisputeView {
-            dispute: view.dispute,
+            dispute: view.dispute.clone(),
             milestone: view
                 .milestone
+                .clone()
                 .into_view(title, tasks)
                 .map_err(|_| Error::Dependency)?,
         },

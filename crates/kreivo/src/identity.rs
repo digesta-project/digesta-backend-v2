@@ -450,3 +450,21 @@ impl State {
         self.submit_built(&extrinsic).await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::UserId;
+
+    #[test]
+    fn a_user_is_the_blake2b_256_of_the_username() {
+        // The reference value from Python's hashlib.blake2b(b"abc", digest_size=32).
+        assert_eq!(
+            UserId::of("abc").0,
+            [
+                0xbd, 0xdd, 0x81, 0x3c, 0x63, 0x42, 0x39, 0x72, 0x31, 0x71, 0xef, 0x3f, 0xee, 0x98,
+                0x57, 0x9b, 0x94, 0x96, 0x4e, 0x3b, 0xb1, 0xcb, 0x3e, 0x42, 0x72, 0x62, 0xc8, 0xc0,
+                0x68, 0xd5, 0x23, 0x19
+            ]
+        );
+    }
+}

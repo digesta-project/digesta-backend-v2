@@ -578,3 +578,34 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod hash_tests {
+    use super::{Body, Record};
+    use protocol::{AccountId32, EntityId, EvidencePurposeV1, ProviderInstanceId};
+
+    #[test]
+    fn a_record_hash_stays_the_same() {
+        // A commitment on the chain must keep matching its record. The value is
+        // SHA-256 of the domain and the record's SCALE encoding, computed apart
+        // with Python's hashlib.
+        let record = Record {
+            version: 1,
+            generation: ProviderInstanceId::from_bytes([1; 16]),
+            project: EntityId::from_bytes([2; 16]),
+            purpose: EvidencePurposeV1::Opening,
+            target: EntityId::from_bytes([3; 16]),
+            id: EntityId::from_bytes([4; 16]),
+            author: AccountId32::from_bytes([5; 32]),
+            body: Body::Text("abc".into()),
+        };
+        assert_eq!(
+            *record.hash().as_bytes(),
+            [
+                0x84, 0x69, 0xca, 0x5d, 0x1f, 0xaa, 0x2b, 0x83, 0x1a, 0xf0, 0x83, 0xe4, 0x7c, 0xac,
+                0xed, 0xac, 0xbc, 0x34, 0xc2, 0x55, 0x2d, 0x13, 0x9e, 0xfe, 0xb6, 0xd7, 0x28, 0x9a,
+                0xc3, 0x11, 0xb5, 0xf4
+            ]
+        );
+    }
+}

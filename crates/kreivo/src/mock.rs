@@ -798,6 +798,20 @@ fn too_heavy_for_its_block(error: &Error) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_storage_key_is_hashed_with_blake2b_128() {
+        use blake2::{Blake2b, Digest, digest::consts::U16};
+        // The reference value from Python's hashlib.blake2b(digest_size=16).
+        let hash: [u8; 16] = Blake2b::<U16>::digest(b"abc").into();
+        assert_eq!(
+            hash,
+            [
+                0xcf, 0x4a, 0xb7, 0x91, 0xc6, 0x2b, 0x8d, 0x2b, 0x21, 0x09, 0xc9, 0x02, 0x75, 0x28,
+                0x78, 0x16
+            ]
+        );
+    }
+
     use super::*;
 
     #[test]

@@ -12,6 +12,10 @@ x-backend: &backend
 services:
   postgres:
     image: postgres:17.11-alpine3.24
+    # PostgreSQL keeps its shared statistics and parallel-query memory in
+    # /dev/shm, which is 64 MB by default. When that is full, a backend
+    # can crash instead of failing its statement (#106).
+    shm_size: 256mb
     environment:
       POSTGRES_USER: digesta
       POSTGRES_DB: digesta_adapter

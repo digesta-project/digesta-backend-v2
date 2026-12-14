@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Compose gives PostgreSQL a 256 MB `/dev/shm` instead of the 64 MB default.
+  With the default, a database with many relations could fill it, and
+  PostgreSQL 17.11 then crashed a backend instead of failing its statement
+  (#106). It takes effect when the container is recreated.
+
 ## v0.4.0 (2026-12-10)
 
 Upgrading from v0.3.0: the contracts change, so set the image to `0.4.0`

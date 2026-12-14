@@ -8,13 +8,21 @@ async fn dispute_threads_are_immutable_public_or_private_and_survive_restart() -
         Arc::new(Mutex::new(None::<DisputeView>)),
         EntityId::from_bytes([61; 16]),
     );
-    let slot = case_slot.clone();
+    // A case the next read answers once, as it stood before a change.
+    let stale_slot = Arc::new(Mutex::new(None::<DisputeView>));
+    let (slot, stale) = (case_slot.clone(), stale_slot.clone());
     let router = internal(fake.clone()).route(
         "/internal/disputes/{id}",
         get(move |Path(id): Path<String>| {
-            let slot = slot.clone();
+            let (slot, stale) = (slot.clone(), stale.clone());
             async move {
-                let c = slot.lock().await.clone().ok_or(Error::NotFound)?;
+                let current = slot.lock().await.clone();
+                let c = stale
+                    .lock()
+                    .await
+                    .take()
+                    .or(current)
+                    .ok_or(Error::NotFound)?;
                 if id != c.dispute.dispute_id.to_string() {
                     return Err(Error::NotFound);
                 }
@@ -158,6 +166,17 @@ async fn dispute_threads_are_immutable_public_or_private_and_survive_restart() -
     );
     assert!(!public.to_string().contains("csrfToken"));
     assert!(!public.to_string().contains("contactEmail"));
+    // A case read before the snapshot changed is read again, not refused.
+    let mut before = case_slot.lock().await.clone().ok_or("case")?;
+    before.milestone.frozen = false;
+    before.milestone.status = Some(MilestoneStatus::ChangesRequested);
+    *stale_slot.lock().await = Some(before);
+    let current = client.get(&base).send().await?;
+    assert_eq!(current.status(), StatusCode::OK);
+    assert_eq!(
+        current.json::<Value>().await?["milestone"]["status"],
+        json!("Disputed")
+    );
     let history = client
         .get(format!("{base}/history"))
         .send()

@@ -20,36 +20,56 @@ pub(crate) async fn public_read(app: &App, id: EntityId) -> Result<DisputeView, 
     Ok(view)
 }
 
+/// Reads of a case and of the snapshot that may disagree before both are
+/// refused: the case changes between them when a decision lands.
+const PRESENT_ATTEMPTS: usize = 3;
+
+/// The project and proposal of `view` in `snapshot`, if they show its
+/// milestone as `view` does.
+fn locate<'a>(
+    snapshot: &'a protocol::provider_core::CoreSnapshot,
+    view: &protocol::provider_core::CoreDisputeView,
+) -> Option<(
+    &'a protocol::provider_core::ProjectCore,
+    &'a protocol::provider_core::ProposalCore,
+)> {
+    let project = snapshot
+        .projects
+        .iter()
+        .find(|p| p.project_id == view.dispute.project_id)?;
+    let proposal = project.proposals.iter().find(|p| {
+        p.milestones
+            .iter()
+            .any(|m| m.milestone_id == view.milestone.milestone_id)
+    })?;
+    let milestone = proposal
+        .milestones
+        .iter()
+        .find(|m| m.milestone_id == view.milestone.milestone_id)?;
+    (*milestone == view.milestone && proposal.revision == view.dispute.proposal_revision)
+        .then_some((project, proposal))
+}
+
 /// Public case presentation resolves only the selected frozen milestone title.
 /// Signing aliases and private conversations continue to use `read` directly.
 pub(crate) async fn present(
     app: &App,
-    view: protocol::provider_core::CoreDisputeView,
+    mut view: protocol::provider_core::CoreDisputeView,
 ) -> Result<(protocol::ProviderInstanceId, DisputeView), Error> {
-    let snapshot = app.snapshot().await?;
+    let mut attempt = 1;
+    let snapshot = loop {
+        let snapshot = app.snapshot().await?;
+        if locate(&snapshot, &view).is_some() {
+            break snapshot;
+        }
+        if attempt == PRESENT_ATTEMPTS {
+            return Err(Error::Dependency);
+        }
+        attempt += 1;
+        view = read(app, view.dispute.dispute_id).await?;
+    };
     let generation = snapshot.info.provider_instance_id;
-    let project = snapshot
-        .projects
-        .iter()
-        .find(|p| p.project_id == view.dispute.project_id)
-        .ok_or(Error::Dependency)?;
-    let proposal = project
-        .proposals
-        .iter()
-        .find(|p| {
-            p.milestones
-                .iter()
-                .any(|m| m.milestone_id == view.milestone.milestone_id)
-        })
-        .ok_or(Error::Dependency)?;
-    let milestone = proposal
-        .milestones
-        .iter()
-        .find(|m| m.milestone_id == view.milestone.milestone_id)
-        .ok_or(Error::Dependency)?;
-    if *milestone != view.milestone || proposal.revision != view.dispute.proposal_revision {
-        return Err(Error::Dependency);
-    }
+    let (project, proposal) = locate(&snapshot, &view).ok_or(Error::Dependency)?;
     let definition = crate::proposal_metadata::definition(
         app,
         generation,

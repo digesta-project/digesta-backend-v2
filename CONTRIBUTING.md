@@ -41,7 +41,9 @@ just check
 `check` runs formatting, strict Clippy, the workspace tests, doctests and the
 build. `tools/test_postgres.py` starts a disposable PostgreSQL for the
 tests; `TEST_ADAPTER_DATABASE_URL` can name an existing **test** database
-instead, where tests create their own schemas. When `/tmp` is in memory, keep
+instead, where tests create their own schemas and leave them. Drop that
+database every few runs: thousands of schemas fill PostgreSQL's shared memory,
+and a backend then crashes (#106). When `/tmp` is in memory, keep
 `TMPDIR` and Cargo's target directory on disk.
 
 ### On a fork of Kreivo

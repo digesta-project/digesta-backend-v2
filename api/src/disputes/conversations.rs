@@ -215,8 +215,8 @@ pub(crate) async fn presentation(
     State(app): State<Arc<App>>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, Error> {
-    let c = context(&app, parse(&id)?).await?;
-    let (generation, mut view) = super::present(&app, c.case.clone()).await?;
+    let mut c = context(&app, parse(&id)?).await?;
+    let (generation, mut view) = super::present(&app, &mut c.case).await?;
     if generation != c.instance {
         return Err(Error::Dependency);
     }
@@ -413,8 +413,8 @@ pub(crate) async fn history(
     State(app): State<Arc<App>>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, Error> {
-    let c = context(&app, parse(&id)?).await?;
-    let (generation, mut view) = super::present(&app, c.case.clone()).await?;
+    let mut c = context(&app, parse(&id)?).await?;
+    let (generation, mut view) = super::present(&app, &mut c.case).await?;
     if generation != c.instance {
         return Err(Error::Dependency);
     }

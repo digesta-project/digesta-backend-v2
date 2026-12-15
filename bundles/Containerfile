@@ -1,0 +1,8 @@
+# The environment rebuild.py builds the contracts in: Rust 1.88.0 for
+# linux/amd64, and cargo-contract at the manifest's revision.
+FROM docker.io/library/rust:1.88.0-bookworm@sha256:4727898c104ecd2e22d780925832502faee9fe4e70581b8572af081370b315a0
+RUN rustup component add rust-src clippy && rustup target add wasm32-unknown-unknown
+ARG CARGO_CONTRACT_REVISION
+RUN cargo install --locked --git https://github.com/use-ink/cargo-contract \
+        --rev "$CARGO_CONTRACT_REVISION" \
+    && rm -rf /usr/local/cargo/registry /usr/local/cargo/git

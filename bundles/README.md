@@ -20,24 +20,23 @@ it was deployed from.
 
 `rebuild.py` builds the contracts from a checkout of the source repository at
 the manifest's commit and checks that the lock file, the WASM and the
-metadata match the files here. It changes nothing in this directory. Install
-cargo-contract at the revision the manifest names and use a `TMPDIR` on disk:
+metadata match the files here. It changes nothing in this directory. It needs
+podman or docker (`CONTAINER_ENGINE` chooses) and a `TMPDIR` on disk:
 
 ```sh
-cargo +stable install --git https://github.com/use-ink/cargo-contract \
-  --rev 7cc1c1a121d137f08384eed0dd9108e6f619c832 --locked
-python3 bundles/rebuild.py /path/to/contracts --offline
+python3 bundles/rebuild.py /path/to/contracts
 ```
 
-The Project's WASM depends on the absolute path of its source, so the script
-always builds from `/tmp/digesta-contracts`, and refuses to start while that
-exists. To take a new commit of the contracts, pin it with the same script, so
-that the bundles reproduce:
+The WASM depends on more than the source: on the absolute paths of the build
+and on the machine, in ways not fully known (#98). So every build runs in the
+image of `Containerfile`, Rust 1.88.0 for linux/amd64 with cargo-contract at
+the manifest's revision, with the source at `/contracts` and the output at
+`/out`. To take a new commit of the contracts, pin it with the same script:
 
 ```sh
-python3 bundles/rebuild.py /path/to/contracts --offline --pin <commit>
+python3 bundles/rebuild.py /path/to/contracts --pin <commit>
 ```
 
 It replaces the bundles, `contracts.lock` and `manifest.json` here. The
-bundles pinned now, from 1eaa4fa, were built elsewhere: the Dao reproduces
-and the Project does not until the next pin (#98).
+`Bundles` workflow rebuilds them on every change to this directory, and
+weekly.

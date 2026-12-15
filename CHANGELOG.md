@@ -4,9 +4,9 @@
 
 Upgrading from v0.4.0: start a fresh environment, as for v0.4.0: remove
 `data/chain` and the PostgreSQL volume together. Both contract bundles are
-rebuilt from the same contracts commit, 1eaa4fa, in a fixed container image,
-so that `bundles/rebuild.py` reproduces them on any machine (#98). Their code
-changes, so a saved fork refuses to start.
+rebuilt from the same contracts commit, 1eaa4fa, in the container image of
+`bundles/Containerfile`, in which `bundles/rebuild.py` reproduces them (#98).
+Their code changes, so a saved fork refuses to start.
 
 - Compose gives PostgreSQL a 256 MB `/dev/shm` instead of the 64 MB default.
   With the default, a database with many relations could fill it, and

@@ -68,16 +68,18 @@ def main():
         with tarfile.open(archive) as tar:
             tar.extractall(source, filter="data")
 
-        def run(*command):
+        def run(*command, network=False, capture=False):
             # The source is read-only: a build cannot change its lock file.
+            # Only fetching reaches the network.
             return subprocess.run(
                 [container, "run", "--rm", "--platform", "linux/amd64", *user,
-                 "--volume", f"{source}:{SOURCE}:ro", "--volume", f"{output}:{OUTPUT}",
-                 "--env", f"CARGO_HOME={OUTPUT}/cargo", "--env", f"CARGO_TARGET_DIR={OUTPUT}/target",
-                 "--workdir", SOURCE, image, *command],
-                capture_output=command[0] != "bash", text=True, check=True).stdout
+                 *([] if network else ["--network", "none"]),
+                 "--volume", f"{source}:{SOURCE}:ro,Z", "--volume", f"{output}:{OUTPUT}:Z",
+                 "--env", f"HOME={OUTPUT}", "--env", f"CARGO_HOME={OUTPUT}/cargo",
+                 "--env", f"CARGO_TARGET_DIR={OUTPUT}/target", "--workdir", SOURCE, image, *command],
+                stdout=subprocess.PIPE if capture else None, text=True, check=True).stdout
 
-        versions = run("sh", "-c", "rustc --version && cargo contract --version")
+        versions = run("sh", "-c", "rustc --version && cargo contract --version", capture=True)
         if f"rustc {toolchain['rust']} " not in versions or f"contract {toolchain['cargoContract']}-" not in versions:
             raise SystemExit(f"The image is not the manifest's toolchain: {versions.strip()}")
 
@@ -88,7 +90,7 @@ def main():
         # Fetch by the lock files, the contracts' and the standard library's
         # that cargo-contract builds, then build offline.
         run("sh", "-c", 'cargo fetch --locked && RUSTC_BOOTSTRAP=1 cargo fetch --locked --manifest-path '
-            '"$(rustc --print sysroot)/lib/rustlib/src/rust/library/Cargo.toml"')
+            '"$(rustc --print sysroot)/lib/rustlib/src/rust/library/Cargo.toml"', network=True)
         built = {}
         for name, entry in manifest["contracts"].items():
             if args.contract and name not in args.contract:

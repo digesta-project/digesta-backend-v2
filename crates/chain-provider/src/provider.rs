@@ -1059,7 +1059,10 @@ impl Provider {
                     to,
                     amount.checked_add(minimum).ok_or(Error::Limit)?,
                 )
-                .await?;
+                .await
+                .map_err(|error| {
+                    provider.unless_definite(error, "a payment delivery's inclusion is unknown")
+                })?;
             if let Some(failure) = &receipt.failure {
                 tracing::warn!(failure, "the fork refused a payment's delivery");
                 return Err(Error::Invariant("payment_not_delivered"));

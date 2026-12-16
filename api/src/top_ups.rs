@@ -58,12 +58,12 @@ pub(crate) struct Payments {
 }
 
 impl Payments {
-    /// `PAYMENT_PROVIDER` (only `fake`; unset, no top-ups) and
+    /// `PAYMENT_PROVIDER` (only `fake`; unset or empty, no top-ups) and
     /// `PUBLIC_BASE_URL`, whose origin must be one of `allowed_origins`: the
     /// checkout's form posts from it.
     pub(crate) fn from_env(allowed_origins: &BTreeSet<String>) -> Result<Option<Self>, Error> {
         match env::var("PAYMENT_PROVIDER").as_deref() {
-            Err(_) => Ok(None),
+            Err(_) | Ok("") => Ok(None),
             Ok("fake") => {
                 let base = env::var("PUBLIC_BASE_URL").map_err(|_| Error::Config)?;
                 Self::new(&base, allowed_origins).map(Some)
@@ -175,9 +175,10 @@ pub(crate) async fn create(
     State(app): State<Arc<App>>,
     Extension(session): Extension<Session>,
     headers: HeaderMap,
-    Json(request): Json<CreateTopUpRequest>,
+    body: Bytes,
 ) -> Result<(StatusCode, Json<TopUpView>), Error> {
     let payments = payments(&app)?;
+    let request: CreateTopUpRequest = crate::http::json(&headers, &body)?;
     if request.amount == Money::ZERO || i64::try_from(request.amount.units()).is_err() {
         return Err(Error::Invalid);
     }
@@ -322,8 +323,10 @@ pub(crate) async fn deliver_paid(app: &App) -> Result<(), Error> {
     .fetch_all(&app.db)
     .await?;
     let at = now()?;
+    // One top-up the chain refuses holds back none of the others; `deliver`
+    // logged it.
     for row in rows {
-        deliver(app, &stored(&row, at)?.view).await?;
+        let _ = deliver(app, &stored(&row, at)?.view).await;
     }
     Ok(())
 }
@@ -403,7 +406,11 @@ pub(crate) async fn pay(
             if advance(&app, id, TopUpStatus::AwaitingPayment, TopUpStatus::Paid).await? {
                 tracing::info!(top_up = %id, "a top-up was paid at the fake provider");
             }
-            deliver(&app, &checkout_top_up(&app, &reference).await?.view).await?;
+            // Only a paid top-up is delivered: a decline may have come first.
+            let current = checkout_top_up(&app, &reference).await?.view;
+            if current.status == TopUpStatus::Paid {
+                deliver(&app, &current).await?;
+            }
         }
         // A second press, or a stop between payment and delivery.
         ("pay", TopUpStatus::Paid) => deliver(&app, &top_up.view).await?,

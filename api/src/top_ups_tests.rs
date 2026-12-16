@@ -153,3 +153,64 @@ async fn a_top_up_is_paid_at_the_fake_checkout_and_delivered_once() -> TestResul
     assert_eq!(internal.chain.deliveries().len(), 1);
     Ok(())
 }
+
+#[tokio::test]
+async fn an_expired_top_up_takes_no_payment_and_a_paid_one_is_delivered_later() -> TestResult {
+    let fake = fake()?;
+    let internal = Server::start(internal(fake.clone())).await?;
+    let app = app(&internal).await?;
+    let (session, cookie) = register(&app, "top_up_late").await?;
+    let server = Server::start(http::router(app.clone())).await?;
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()?;
+    let mut opened = Vec::new();
+    for key in [1_u8, 2] {
+        let key = OperationId::from_bytes([key; 16]).to_string();
+        let top_up: TopUpView = post_top_up(&client, &server.url, &session, &cookie, &key)
+            .json(&json!({"amount":"9","method":"card","returnUrl":"http://localhost:8088/"}))
+            .send()
+            .await?
+            .json()
+            .await?;
+        opened.push(top_up);
+    }
+    // Past its time, a top-up reads expired and its payment is refused.
+    sqlx::query("UPDATE top_ups SET expires_at=0 WHERE top_up_id=$1")
+        .bind(opened[0].top_up_id.to_string())
+        .execute(&app.db)
+        .await?;
+    let checkout = opened[0]
+        .checkout_url
+        .replace("http://localhost:8088", &server.url);
+    let paid = client
+        .post(&checkout)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body("action=pay")
+        .send()
+        .await?;
+    assert_eq!(paid.status(), StatusCode::SEE_OTHER);
+    let read = |id: EntityId| {
+        client
+            .get(format!("{}/api/top-ups/{id}", server.url))
+            .header(header::COOKIE, &cookie)
+            .send()
+    };
+    let expired: TopUpView = read(opened[0].top_up_id).await?.json().await?;
+    assert_eq!(expired.status, TopUpStatus::Expired);
+    assert!(internal.chain.deliveries().is_empty());
+    // A top-up left paid, as by a stop before its delivery, is delivered by
+    // the next pass.
+    sqlx::query("UPDATE top_ups SET status='paid' WHERE top_up_id=$1")
+        .bind(opened[1].top_up_id.to_string())
+        .execute(&app.db)
+        .await?;
+    crate::top_ups::deliver_paid(&app).await?;
+    let delivered: TopUpView = read(opened[1].top_up_id).await?.json().await?;
+    assert_eq!(delivered.status, TopUpStatus::Delivered);
+    assert_eq!(
+        internal.chain.deliveries(),
+        BTreeMap::from([(opened[1].top_up_id, (session.view.account_id, 9))])
+    );
+    Ok(())
+}

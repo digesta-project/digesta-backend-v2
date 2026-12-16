@@ -61,6 +61,16 @@ workload identity, verified backup regime or key-management design yet. The
 end-to-end scenarios check the API's log, responses and SSE for the secrets
 they generate.
 
+## Top-ups
+
+The fake payment provider (`PAYMENT_PROVIDER=fake`, Compose's default) is for
+development and staging. With it, any signed-in account opens a top-up of any
+amount for any address, and anyone who knows a top-up's checkout URL pays or
+declines it without a session: paying mints the amount on the fork. The
+amount, destination and return URL are fixed when the top-up opens, and the
+return URL's origin must be one of `ALLOWED_ORIGINS`. Leave `PAYMENT_PROVIDER`
+unset or empty wherever balances must mean anything.
+
 ## Secrets
 
 The API's private inputs are the derivation secret, which every password's

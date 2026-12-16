@@ -8746,7 +8746,8 @@
           "DisputeClaimCancelled",
           "DisputeClaimFailed",
           "DisputeVoteCast"
-        ]
+        ],
+        "description": "AccountFunded, DepositRequested, DepositConfirmed, WithdrawalRequested and WithdrawalCancelled are retired: they keep their positions and are no longer emitted."
       },
       "DomainEvent": {
         "type": "object",

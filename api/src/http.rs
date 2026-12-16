@@ -407,7 +407,7 @@ async fn openapi(State(app): State<Arc<App>>) -> impl IntoResponse {
         app.config.openapi.clone(),
     )
 }
-fn json<T: DeserializeOwned>(headers: &HeaderMap, bytes: &[u8]) -> Result<T, Error> {
+pub(crate) fn json<T: DeserializeOwned>(headers: &HeaderMap, bytes: &[u8]) -> Result<T, Error> {
     if !headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())

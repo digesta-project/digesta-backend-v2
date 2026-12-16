@@ -1,0 +1,40 @@
+name: Bundles
+
+# Rebuild the pinned contract bundles from their source commit in the image of
+# bundles/Containerfile and check that they match (bundles/README.md). It runs
+# when the bundles change, and weekly to show if the build drifts.
+on:
+  pull_request:
+    paths:
+      - bundles/**
+      - .github/workflows/bundles.yml
+  push:
+    branches: [master]
+    paths:
+      - bundles/**
+      - .github/workflows/bundles.yml
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: digesta-project/contracts
+          path: contracts
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Rebuild the bundles
+        env:
+          CONTAINER_ENGINE: docker
+        run: python3 bundles/rebuild.py contracts

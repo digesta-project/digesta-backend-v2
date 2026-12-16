@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceRepository": "git@github.com:digesta-project/contracts.git",
-  "sourceCommit": "a8f8f546a492afbbba95ba5a7969b49e6b02d4a0",
+  "sourceCommit": "47258a98573c69ca0c06cc60c59a1ef9acfc7d4b",
   "contractToolchain": {
     "ink": "5.1.1",
     "rust": "1.88.0",
@@ -10,8 +10,8 @@
   },
   "contracts": {
     "project": {
-      "artifactSha256": "d1bd14269356db0dd907c47809bd7695587a8e25fdc5f5c5ea012881b94c9de4",
-      "wasmBlake2b256": "0x12f7a404325ff06b3d2eae128794bba44136c9cd9cb5bc519f0f4193a7399dae",
+      "artifactSha256": "939c4317e51df7572e6495a5d9fe2580b3b6da1662a0b5d3685857e8e362503e",
+      "wasmBlake2b256": "0x3ef5f1e4a8fda640908f37f89f0b18cf5b2a0689adaf636f6e1064b1d4529cec",
       "staticBufferBytes": 294912
     },
     "dao": {

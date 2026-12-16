@@ -73,20 +73,6 @@ fn dao_input(command: &ProviderCommand, inputs: &ExecutionInputs) -> Result<Vec<
         EntityId::from_bytes(bytes)
     };
     Ok(match command {
-        ProviderCommand::FundAccount(request) => {
-            input("fund_account", (request.account, request.amount))
-        }
-        ProviderCommand::CreateDeposit(request) => {
-            input("create_deposit", (request.amount, inputs.seed))
-        }
-        ProviderCommand::ConfirmDeposit { deposit_id } => input("confirm_deposit", deposit_id),
-        ProviderCommand::CreateWithdrawal(request) => {
-            input("create_withdrawal", (request.amount, inputs.seed))
-        }
-        ProviderCommand::CancelWithdrawal { withdrawal_id } => {
-            input("cancel_withdrawal", withdrawal_id)
-        }
-
         ProviderCommand::RegisterWorkerCore(request) => input("register_worker", (request, id())),
         ProviderCommand::UpdateQualifications(request) => input("update_qualifications", request),
         ProviderCommand::SetCalendar(definition) => input("set_calendar", definition),
@@ -428,16 +414,7 @@ fn domain_error(code: &str) -> Result<&'static str, Error> {
         "no_available_candidate" => Ok("no_available_candidate"),
         "invalid_project_state" => Err(Error::Invariant("invalid_project_state")),
         "duplicate_entity" => Err(Error::Invariant("duplicate_entity")),
-        "bramp_id_collision" => Ok("duplicate_entity"),
         "insufficient_balance" => Ok("insufficient_balance"),
-        "mock_funding_disabled" => Ok("mock_funding_disabled"),
-        "deposit_not_found" => Ok("deposit_not_found"),
-        "deposit_already_confirmed" => Ok("deposit_already_confirmed"),
-        "withdrawal_not_found" => Ok("withdrawal_not_found"),
-        "withdrawal_owner_or_system_required" => Ok("withdrawal_owner_or_system_required"),
-        "withdrawal_already_cancelled" => Ok("withdrawal_already_cancelled"),
-        "invalid_deposit_state" => Err(Error::Invariant("invalid_deposit_state")),
-        "invalid_withdrawal_state" => Err(Error::Invariant("invalid_withdrawal_state")),
         "asset_transfer_failed" => Err(Error::Invariant("asset_transfer_failed")),
         "invalid_asset_state" => Err(Error::Invariant("invalid_asset_state")),
         "active_dispute_exists" => Ok("active_dispute_exists"),

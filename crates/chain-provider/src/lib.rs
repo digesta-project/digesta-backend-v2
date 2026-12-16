@@ -121,4 +121,7 @@ pub(crate) struct State {
     /// The claims on each dispute.
     #[serde(default)]
     pub(crate) claims: std::collections::BTreeMap<protocol::EntityId, provider::Claims>,
+    /// The payments delivered to accounts, by their reference.
+    #[serde(default)]
+    pub(crate) deliveries: std::collections::BTreeSet<protocol::EntityId>,
 }

@@ -5,8 +5,8 @@ use protocol::provider_core::{
     CoreDisputeView, CoreSnapshot, SkillRequestCore, TaskAllocation, TaskState,
 };
 use protocol::{
-    AccountId32 as Account, AccountNonce, DepositView, EntityId, OperationId, OperationReceipt,
-    ProviderEvents, ProviderInfo, SignedContractCallV1, UnixSeconds, WalletId, WithdrawalView,
+    AccountId32 as Account, AccountNonce, BalanceView, EntityId, OperationId, OperationReceipt,
+    ProviderEvents, ProviderInfo, SignedContractCallV1, UnixSeconds, WalletId,
 };
 
 /// What the chain answered instead of a value: the status of its private
@@ -366,36 +366,29 @@ impl Chain {
         }
     }
 
-    /// A deposit `account` may read.
-    pub(crate) async fn deposit(
+    /// Deliver `amount` of the payment asset to `to` for the payment
+    /// `reference`, once: a repeat delivers nothing.
+    pub(crate) async fn deliver_payment(
         &self,
-        account: Account,
-        id: EntityId,
-    ) -> Result<DepositView, Refused> {
+        reference: EntityId,
+        to: Account,
+        amount: u128,
+    ) -> Result<bool, Error> {
         match self {
-            Self::Kreivo(chain) => Ok(chain.requests().deposit(account, id).await?),
+            Self::Kreivo(chain) => chain.deliver_payment(reference, to, amount).await,
             #[cfg(test)]
-            Self::Fake(_) => {
-                self.fake(&format!("/internal/bramp/deposits/{id}?account={account}"))
-                    .await
-            }
+            Self::Fake(fake) => Ok(fake.deliver_payment(reference, to, amount)),
         }
     }
 
-    /// A withdrawal `account` may read.
-    pub(crate) async fn withdrawal(
-        &self,
-        account: Account,
-        id: EntityId,
-    ) -> Result<WithdrawalView, Refused> {
+    /// What `account` may spend of the payment asset.
+    pub(crate) async fn balance(&self, account: Account) -> Result<BalanceView, Refused> {
         match self {
-            Self::Kreivo(chain) => Ok(chain.requests().withdrawal(account, id).await?),
+            Self::Kreivo(chain) => Ok(chain.requests().balance(account).await?),
             #[cfg(test)]
             Self::Fake(_) => {
-                self.fake(&format!(
-                    "/internal/bramp/withdrawals/{id}?account={account}"
-                ))
-                .await
+                self.fake(&format!("/internal/balance?account={account}"))
+                    .await
             }
         }
     }

@@ -12,8 +12,8 @@ field-level source of truth and is also served at `GET /api/openapi.json`.
 
 1. A client, potential coordinators and workers register. Workers publish their
    qualifications and weekly capacity. An administrator promotes eligible
-   coordinators. On the fork the client requests a Bramp deposit
-   and an operator confirms it; the fixture-only admin funding route is disabled.
+   coordinators. The client tops up its balance at the payment provider: on
+   the fork, the fake one, whose payment delivers the asset at once.
 2. The client requests a project. The contracts assign a coordinator in
    Coordinator mode. The coordinator prepares a proposal immediately, with no
    separately priced planning quote or planning escrow.
@@ -164,9 +164,8 @@ cookie/TLS policy.
 The table shows one milestone. Replace brace-delimited route parameters with IDs
 from receipts or the latest project read. The administrator is the local seeded
 admin, not an ordinary user. All listed business writes use `command` above;
-profile updates return their profile directly. The E2E fixture enables
-`ENABLE_MOCK_FUNDING=true` to use its admin funding row. Without that flag,
-use the three Bramp rows instead.
+profile updates return their profile directly. Top-ups need the API's
+`PAYMENT_PROVIDER=fake`.
 
 | Actor | Request | Body / result to use next |
 |---|---|---|
@@ -175,10 +174,8 @@ use the three Bramp rows instead.
 | Worker and coordinator candidate | `POST /api/workers` | `{"displayName":"Alice","qualifications":{"roleIds":[3],"skillIds":[1,5,13]},"calendar":{"defaultWeeklyMinutes":600,"overrides":[]}}`. The seeded catalog is at `GET /api/catalog`. |
 | Administrator | `POST /api/admin/coordinators` | `{"account":"<coordinator accountId>"}`. |
 | Promoted coordinator | `PUT /api/workers/me/mode` | `{"mode":"Coordinator"}`. |
-| Client | `POST /api/bramp/deposits` | `{"amount":"10000"}`; receipt yields `depositId` in `createdEntityId`. This creates no spendable balance. |
-| Client or administrator | `GET /api/bramp/deposits/{depositId}` | Read the pending or confirmed request; unrelated accounts cannot read it. |
-| Administrator | `POST /api/admin/bramp/deposits/{depositId}/confirm` | No body. This credits the fixed amount once. No bank or currency conversion is involved. |
-| Administrator, fixture only | `POST /api/admin/fund` | `{"account":"<client accountId>","amount":"10000"}`. Requires `ENABLE_MOCK_FUNDING=true`; disabled in normal Compose. |
+| Client | `POST /api/top-ups` | `{"amount":"10000","method":"card","returnUrl":"<an allowed origin>/fund"}` with an `Idempotency-Key`; the answer's `checkoutUrl` is the provider's page. |
+| Client's browser | `POST {checkoutUrl}` | Form `action=pay`; the fake provider delivers the amount and answers 303 to the return URL with `topUpId`. `GET /api/top-ups/{topUpId}` then reads `delivered`, and `GET /api/balance` the amount. |
 | Client | `POST /api/projects` | `{"title":"Signed Project","description":"Integration flow"}`; receipt yields `projectId`. `GET /api/projects/{projectId}` reveals its assigned `coordinator`. |
 | Coordinator | `POST /api/projects/{projectId}/proposals` | `{"title":"Implementation","description":"One milestone","milestones":[{"key":1,"title":"Ship","window":<future week window>,"coordinatorFee":"100","coordinatorMinutes":60,"requirements":[{"key":1,"roleId":2,"skillIds":[1,5,13],"minutes":120,"budget":"900"}]}]}`. Read the project to obtain `proposalId`, `milestoneId` and `taskStorage.taskStorageId`. |
 | Coordinator | `POST /api/task-storages/{storageId}/tasks` | `{"title":"Implement","description":"Tracked separately","taskType":"Task","priority":"Medium","status":"ToDo","assignees":[],"estimatedMinutes":120,"loggedMinutes":0,"dueAt":null}`. Optional tracking: task creation is not required before submission. |
@@ -202,9 +199,6 @@ may `POST /api/catalog/skill-requests` with
 `GET /api/admin/catalog/skill-requests` and posts `"Approve"` or `"Reject"`
 to `/api/admin/catalog/skill-requests/{requestId}/decision`. Approval adds the
 skill to the global catalog; the worker must separately update qualifications.
-A funded user may `POST /api/bramp/withdrawals` with `{"amount":"100"}`;
-the pending request holds only free payment units and may be cancelled at
-`POST /api/bramp/withdrawals/{withdrawalId}/cancel`. No bank transfer occurs.
 Passkey registration starts at `POST /api/auth/passkeys/register/options`
 with the current password and completes at `/register/verify` with the
 WebAuthn credential. Password login remains available. To sign in with a
@@ -297,7 +291,7 @@ The script requires PostgreSQL's `initdb`, `pg_ctl` and `psql` commands and a
 snapshot of Kreivo (see [Contributing](../CONTRIBUTING.md#on-a-fork-of-kreivo)). It
 starts a disposable PostgreSQL instance and the API on a fork, then runs the
 single-milestone happy path, the four-milestone 5/3/4/2 path, the dispute
-branch and auxiliary profile/Bramp/catalog checks, the Bramp ones after a
+branch and auxiliary profile/top-up/catalog checks, the top-up ones after a
 login with a passkey: a software one, the `soft_passkey` example that the
 second command builds with the API's tests. It also scans the API's log
 for generated secret markers. It is a backend E2E, not a browser E2E or a

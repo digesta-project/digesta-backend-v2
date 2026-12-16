@@ -112,7 +112,7 @@ python3 tools/seed-dev-users.py --base-url http://localhost:8088 \
 ```
 
 The script reuses existing accounts, checks their profiles and modes, and tops
-up balances below 1000 units through simulated deposits. It never resets a
+up balances below 1000 units at the fake payment provider. It never resets a
 database. Its requests carry `Origin: http://localhost:5173`; pass `--origin`
 when the API allows another.
 

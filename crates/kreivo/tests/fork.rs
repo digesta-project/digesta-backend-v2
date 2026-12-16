@@ -994,39 +994,30 @@ async fn members_decide_by_referendum_what_the_community_account_calls() -> Outc
     let as_alice = login(&world, "alice", &alice_device, 9).await?;
     let as_bob = login(&world, "bob", &bob_device, 10).await?;
 
-    // The Dao takes deposits once its payment asset and accounting are set.
-    mock.create_asset(world.operator.account()).await?;
-    succeeded(
-        &world
-            .chain
-            .mint(world.operator.clone(), world.dao, 1_000_000)
-            .await?,
-    )?;
+    // The operator hands the Dao's governance to the community. The
+    // proposal: the community hands it on to Alice.
     transact(
         &world.chain,
         Authority::Key(world.operator.clone()),
         world.operator.account(),
         world.dao,
-        message("configure_accounting", false),
+        message("set_governance", community),
     )
     .await?;
-    // The proposal: the community's account asks the Dao for a deposit.
-    let input = message("create_deposit", (5_u64, [3_u8; 32]));
+    let input = message("set_governance", alice);
     let run = world
         .chain
         .dry_run(community, world.dao, input.clone())
         .await?;
-    // `Effect { kind, entity_id, .. }`: the deposit's ID.
-    let (_, deposit): (u8, Option<[u8; 16]>) =
-        returned::<Result<_, u8>>(&run)?.map_err(|code| format!("refused: {code}"))?;
-    let deposit = deposit.ok_or("no deposit ID")?;
+    run_ok(&run)?
+        .then_some(())
+        .ok_or("the Dao refused the community's governance")?;
     let exists = async || -> Outcome<bool> {
         let read = world
             .chain
-            .dry_run(community, world.dao, message("deposit", deposit))
+            .dry_run(community, world.dao, message("dispute_resolver", ()))
             .await?;
-        // `Result<Deposit, Error>`: whether the Dao has it.
-        run_ok(&read)
+        Ok(returned::<AccountId32>(&read)? == alice)
     };
     let proposal = world
         .chain

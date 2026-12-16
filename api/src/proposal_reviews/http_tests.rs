@@ -252,7 +252,6 @@ async fn proposal_reviews_persist_versions_comments_and_permissions_without_prov
             [core_project(&project.clone(), info().provider_instance_id)?.0]
         );
         assert_eq!(provider.submissions, 0);
-        assert!(provider.snapshot.balances.is_empty());
     }
     {
         let mut provider = fake.lock().await;

@@ -4,8 +4,8 @@ use protocol::provider_core::CoreDisputeView;
 use protocol::provider_core::CoreSnapshot;
 use protocol::provider_core::SkillRequestCore;
 use protocol::{
-    AccountId32, AccountNonce, DepositView, EntityId, OperationId, OperationReceipt,
-    ProviderEvents, ProviderInfo, SignedContractCallV1, WithdrawalView,
+    AccountId32, AccountNonce, BalanceView, EntityId, OperationId, OperationReceipt,
+    ProviderEvents, ProviderInfo, SignedContractCallV1,
 };
 use std::future::Future;
 
@@ -49,16 +49,9 @@ pub trait ProviderApi: Clone + Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<SkillRequestCore>>> + Send;
     /// Public case projection without internal provider state.
     fn dispute(&self, id: EntityId) -> impl Future<Output = Result<CoreDisputeView>> + Send;
-    /// Read a deposit using the existing owner/system policy.
-    fn bramp_deposit(
+    /// What `account` may spend of the payment asset.
+    fn payment_balance(
         &self,
-        origin: AccountId32,
-        id: EntityId,
-    ) -> impl Future<Output = Result<DepositView>> + Send;
-    /// Read a withdrawal using the existing owner/system policy.
-    fn bramp_withdrawal(
-        &self,
-        origin: AccountId32,
-        id: EntityId,
-    ) -> impl Future<Output = Result<WithdrawalView>> + Send;
+        account: AccountId32,
+    ) -> impl Future<Output = Result<BalanceView>> + Send;
 }

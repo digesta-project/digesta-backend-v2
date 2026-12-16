@@ -38,9 +38,10 @@ answers in the API's process. It is never public, and the gateway denies
 | Wallet | POST /internal/signing-jobs | CreateSigningJobRequest | 202 SigningJobView |
 | Wallet | GET /internal/signing-jobs/{operationId} | — | SigningJobView |
 
-The unsigned call fixes a 16-byte signing domain and payload version 2. New mock
-Bramp commands were appended to the command enum without changing existing SCALE
-discriminants or the envelope. The command
+The unsigned call fixes a 16-byte signing domain and payload version 2. Commands
+are appended to the command enum without changing existing SCALE discriminants
+or the envelope; the retired funding, deposit and withdrawal commands keep
+indices 7 and 29-32 unused. The command
 variant identifies the message; its typed IDs identify contract instances. No
 redundant arbitrary message/contract/opaque payload can contradict this command.
 SHA-256 covers exact SCALE bytes returned by `signable_bytes()`. A receipt records
@@ -79,12 +80,9 @@ API, but clients needing retry safety should always supply one.
 | GET /api/catalog/skill-requests/me | — | Own SkillRequestView[] |
 | GET /api/admin/catalog/skill-requests | — | Operator review list |
 | POST /api/admin/catalog/skill-requests/{requestId}/decision | `"Approve"` or `"Reject"` | DecideSkillRequest from the operator's account |
-| POST /api/bramp/deposits | `{"amount":"10000"}` | CreateDeposit; pending mock request, no balance change |
-| GET /api/bramp/deposits/{depositId} | — | Own DepositView |
-| POST /api/admin/bramp/deposits/{depositId}/confirm | — | ConfirmDeposit; system credits fixed payment amount once |
-| POST /api/bramp/withdrawals | `{"amount":"100"}` | CreateWithdrawal; hold free payment units, no bank settlement |
-| GET /api/bramp/withdrawals/{withdrawalId} | — | Own WithdrawalView |
-| POST /api/bramp/withdrawals/{withdrawalId}/cancel | — | CancelWithdrawal; owner/system returns hold once |
+| POST /api/top-ups | CreateTopUpRequest | 201 TopUpView awaiting payment, with the provider's `checkoutUrl`; a repeated `Idempotency-Key` returns it (200) |
+| GET /api/top-ups/{topUpId} | — | Own TopUpView |
+| GET, POST /api/payment-providers/fake/checkout/{reference} | form `action=pay` or `decline` | The fake provider's page and its answer: 303 to the return URL; no login |
 | GET /api/workers | — | WorkerSummaryView[] |
 | POST /api/workers | RegisterWorkerRequest | RegisterWorker |
 | PUT /api/workers/me/qualifications | UpdateQualificationsRequest | UpdateQualifications |
@@ -135,11 +133,9 @@ API, but clients needing retry safety should always supply one.
 | POST /api/disputes/{disputeId}/claims | ClaimDisputeShareRequest | ClaimDisputeShare; a party of the dispute |
 | POST /api/disputes/{disputeId}/votes | DisputeVoteRequest | VoteOnDisputeClaim; a proven member, while the claim is Deciding |
 | GET /api/disputes?status={status} or ?claim={status} | — | Public cases at a status, or whose latest claim stands at one |
-| POST /api/admin/fund | FundAccountRequest | FundAccount; fixture-only with `ENABLE_MOCK_FUNDING=true` |
 
 Administrator-only typed routes map catalog edits, coordinator promotion, score
-policy, deposit confirmation, dispute resolution and fixture-only funding to
-closed commands.
+policy and dispute resolution to closed commands.
 
 A resolution pays each of the disputed milestone's payments `workerPercent` of
 its amount, rounded down, and the client the rest of the milestone's escrow.
@@ -169,8 +165,9 @@ The public request never selects a privileged wallet or spoofed origin.
 
 The direct task routes resolve project ownership from provider state and apply the
 same authorization as the project-nested aliases. Profile writes are API-local
-PostgreSQL updates and return directly, not a signed provider operation. Bramp
-and skill-request mutations use the signed 202 operation flow. A passkey is a
+PostgreSQL updates and return directly, not a signed provider operation.
+Skill-request mutations use the signed 202 operation flow. Top-ups are not
+signed operations: the provider delivers the asset. A passkey is a
 device of the user's account on the chain, added and removed with the password:
 its routes answer directly, not through a 202 operation. A login with a passkey
 starts at `login/options` with the username, and any of the account's passkeys

@@ -13,8 +13,6 @@ pub mod values;
 pub use values::*;
 mod disputes;
 pub use disputes::*;
-mod bramp;
-pub use bramp::*;
 mod platform;
 pub mod provider_core;
 use parity_scale_codec::{Decode, Encode};
@@ -82,6 +80,8 @@ macro_rules! redacted_dto {
 
 mod task_results;
 pub use task_results::*;
+mod top_ups;
+pub use top_ups::*;
 
 wire_enum!(/// Only one mode can be active; coordinator eligibility is separate.
     WorkerMode { Worker, Coordinator });
@@ -132,8 +132,6 @@ dto!(/// A worker proposes a skill and descriptive role associations.
     CreateSkillRequest { name: String, role_ids: Vec<u32> });
 dto!(/// Only the system account can decide a pending skill request.
     DecideSkillRequest { request_id: EntityId, decision: SkillRequestDecision });
-dto!(/// Dev-only mint, authorized against the configured system account.
-    FundAccountRequest { account: AccountId32, amount: Money });
 
 /// Configurable integer weights validated on construction and deserialization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Encode)]
@@ -333,7 +331,7 @@ dto!(/// Accept completion and settle its quoted payments and scores atomically.
     rename_all_fields = "camelCase",
     deny_unknown_fields
 )]
-#[allow(missing_docs, clippy::cast_possible_truncation)] // Signed command discriminants are append-only.
+#[allow(missing_docs, clippy::cast_possible_truncation)] // Signed command discriminants are append-only; 7 and 29-32 are retired.
 pub enum ProviderCommand {
     RegisterWorker(RegisterWorkerRequest),
     UpdateQualifications(UpdateQualificationsRequest),
@@ -342,162 +340,189 @@ pub enum ProviderCommand {
     PromoteCoordinator(PromoteCoordinatorRequest),
     UpsertCatalogEntry(UpsertCatalogEntryRequest),
     DeleteCatalogEntry(DeleteCatalogEntryRequest),
-    FundAccount(FundAccountRequest),
+    #[codec(index = 8)]
     SetScorePolicy(ScorePolicy),
+    #[codec(index = 9)]
     CreateProject(CreateProjectRequest),
+    #[codec(index = 10)]
     QuotePlanning {
         project_id: EntityId,
         quote: PlanningQuote,
     },
+    #[codec(index = 11)]
     AcceptPlanningQuote {
         project_id: EntityId,
         expected_revision: u64,
     },
+    #[codec(index = 12)]
     CreateProposal {
         project_id: EntityId,
         proposal: ProposalDefinition,
     },
+    #[codec(index = 13)]
     UpdateProposal {
         project_id: EntityId,
         proposal_id: EntityId,
         proposal: ProposalDefinition,
     },
+    #[codec(index = 14)]
     DeleteProposal {
         project_id: EntityId,
         proposal_id: EntityId,
     },
+    #[codec(index = 15)]
     SubmitProposal {
         project_id: EntityId,
         proposal_id: EntityId,
     },
+    #[codec(index = 16)]
     AcceptPlanningDelivery {
         project_id: EntityId,
         expected_revision: u64,
     },
+    #[codec(index = 17)]
     ApproveExecution {
         project_id: EntityId,
         proposal_id: EntityId,
         expected_revision: u64,
     },
+    #[codec(index = 18)]
     RequestProposalChanges {
         project_id: EntityId,
         proposal_id: EntityId,
         request: RequestChangesRequest,
     },
+    #[codec(index = 19)]
     CancelProject {
         project_id: EntityId,
         request: ReasonRequest,
     },
+    #[codec(index = 20)]
     DisputePlanning {
         project_id: EntityId,
         request: ReasonRequest,
     },
+    #[codec(index = 21)]
     RejectMilestoneCompletion {
         project_id: EntityId,
         milestone_id: EntityId,
         submission_id: EntityId,
         request: EvidenceRequest,
     },
+    #[codec(index = 22)]
     OpenDispute(OpenDisputeRequest),
+    #[codec(index = 23)]
     RespondDispute {
         project_id: EntityId,
         dispute_id: EntityId,
         request: EvidenceRequest,
     },
+    #[codec(index = 24)]
     CreateTask {
         project_id: EntityId,
         task_storage_id: EntityId,
         task: TaskDefinition,
     },
+    #[codec(index = 25)]
     EditTask {
         project_id: EntityId,
         task_storage_id: EntityId,
         task_id: u32,
         task: TaskDefinition,
     },
+    #[codec(index = 26)]
     UpdateTaskProgress {
         project_id: EntityId,
         task_storage_id: EntityId,
         task_id: u32,
         progress: TaskProgressRequest,
     },
+    #[codec(index = 27)]
     RequestMilestoneCompletion {
         project_id: EntityId,
         milestone_id: EntityId,
         request: RequestMilestoneCompletionRequest,
     },
+    #[codec(index = 28)]
     AcceptMilestoneCompletion {
         project_id: EntityId,
         milestone_id: EntityId,
         request: AcceptMilestoneCompletionRequest,
     },
-    CreateDeposit(CreateDepositRequest),
-    ConfirmDeposit {
-        deposit_id: EntityId,
-    },
-    CreateWithdrawal(CreateWithdrawalRequest),
-    CancelWithdrawal {
-        withdrawal_id: EntityId,
-    },
+    #[codec(index = 33)]
     CreateSkillRequest(CreateSkillRequest),
+    #[codec(index = 34)]
     DecideSkillRequest(DecideSkillRequest),
     // Append to preserve every existing signed command's SCALE index.
+    #[codec(index = 35)]
     RequestMilestoneCompletionWithoutDeliverable {
         project_id: EntityId,
         milestone_id: EntityId,
         worker_ratings: Vec<WorkerRating>,
     },
+    #[codec(index = 36)]
     SetProposalDelivery {
         project_id: EntityId,
         proposal_id: EntityId,
         request: ProposalDeliveryRequest,
     },
+    #[codec(index = 37)]
     DeleteTask {
         project_id: EntityId,
         task_storage_id: EntityId,
         task_id: u32,
         expected_revision: u64,
     },
+    #[codec(index = 38)]
     WithdrawProposal {
         project_id: EntityId,
         proposal_id: EntityId,
         expected_revision: u64,
     },
+    #[codec(index = 39)]
     SubmitMilestoneDelivery {
         project_id: EntityId,
         milestone_id: EntityId,
         request: SubmitMilestoneCompletionRequest,
     },
+    #[codec(index = 40)]
     AcceptMilestoneDelivery {
         project_id: EntityId,
         milestone_id: EntityId,
         submission_id: EntityId,
     },
+    #[codec(index = 41)]
     EvaluateProject {
         project_id: EntityId,
         request: EvaluateProjectRequest,
     },
+    #[codec(index = 42)]
     RejectMilestoneDelivery {
         project_id: EntityId,
         milestone_id: EntityId,
         submission_id: EntityId,
         comment_id: EntityId,
     },
+    #[codec(index = 43)]
     OpenDisputeWithComment(OpenDisputeWithCommentRequest),
+    #[codec(index = 44)]
     SetCompensationPolicy(CompensationPolicy),
     // Append only: existing signed command discriminants remain unchanged.
+    #[codec(index = 45)]
     SubmitMilestoneCommitted {
         project_id: EntityId,
         milestone_id: EntityId,
         evidence: EvidenceCommitmentV1,
         worker_ratings: Option<Vec<WorkerRating>>,
     },
+    #[codec(index = 46)]
     RejectMilestoneCommitted {
         project_id: EntityId,
         milestone_id: EntityId,
         submission_id: EntityId,
         evidence: EvidenceCommitmentV1,
     },
+    #[codec(index = 47)]
     OpenDisputeCommitted {
         project_id: EntityId,
         milestone_id: EntityId,
@@ -507,6 +532,7 @@ pub enum ProviderCommand {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         worker_percent: Option<u8>,
     },
+    #[codec(index = 48)]
     RespondDisputeCommitted {
         project_id: EntityId,
         dispute_id: EntityId,
@@ -1028,7 +1054,7 @@ dto!(/// Project read model; completion follows acceptance of the final funded m
 dto!(/// Available balance for the development payment asset, excluding locked escrow.
     BalanceView { account: AccountId32, asset_id: u32, available: Money });
 dto!(/// Internal read-only snapshot. Adapter filters confidential project/task data.
-    ProviderSnapshot { info: ProviderInfo, catalog: CatalogView, workers: Vec<WorkerView>, projects: Vec<ProjectView>, balances: Vec<BalanceView> });
+    ProviderSnapshot { info: ProviderInfo, catalog: CatalogView, workers: Vec<WorkerView>, projects: Vec<ProjectView> });
 
 wire_enum!(/// Durable state-change event vocabulary, committed with its command.
     DomainEventKind { WorkerRegistered, WorkerUpdated, CalendarUpdated, CatalogUpdated, CoordinatorPromoted, ScorePolicyUpdated, AccountFunded, ProjectCreated, PlanningQuoted, PlanningAccepted, ProposalCreated, ProposalUpdated, ProposalDeleted, ProposalSubmitted, PlanningCompleted, ExecutionApproved, ProposalChangesRequested, ProjectCancelled, PlanningDisputed, MilestoneDisputed, TaskCreated, TaskUpdated, MilestoneCompletionRequested, MilestoneCompleted, MilestoneCompletionRejected, DisputeOpened, DisputeResponseAdded, DepositRequested, DepositConfirmed, WithdrawalRequested, WithdrawalCancelled, SkillRequested, SkillRequestApproved, SkillRequestRejected, TaskDeleted, ProposalWithdrawn, ProjectEvaluated, CompensationPolicyUpdated, DisputeResolved, DisputeClaimSubmitted, DisputeClaimApproved, DisputeClaimRejected, DisputeClaimTimedOut, DisputeClaimCancelled, DisputeClaimFailed, DisputeVoteCast });

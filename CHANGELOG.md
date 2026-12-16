@@ -3,10 +3,29 @@
 ## Unreleased
 
 Upgrading from v0.4.0: start a fresh environment, as for v0.4.0: remove
-`data/chain` and the PostgreSQL volume together. Both contract bundles are
-rebuilt from the same contracts commit, 1eaa4fa, in the container image of
-`bundles/Containerfile`, in which `bundles/rebuild.py` reproduces them (#98).
-Their code changes, so a saved fork refuses to start.
+`data/chain` and the PostgreSQL volume together. The contract bundles are
+built in the container image of `bundles/Containerfile`, in which
+`bundles/rebuild.py` reproduces them (#98), from a contracts commit whose
+balances are the asset accounts hold (contracts#27). A saved fork refuses
+to start. Clients that used `/api/bramp/*` or `/api/admin/fund` top up
+instead, and `ENABLE_MOCK_FUNDING` is gone: set `PAYMENT_PROVIDER=fake` and
+`PUBLIC_BASE_URL`.
+
+- Top-ups through a payment provider (#118). `POST /api/top-ups` opens a
+  checkout and answers its `checkoutUrl`, where the browser goes; the provider
+  sends it back to the `returnUrl` with `topUpId`, and delivers the payment
+  asset to the destination. `GET /api/top-ups/{topUpId}` reads it. The one
+  provider is a fake for development and staging (`PAYMENT_PROVIDER=fake`),
+  which charges nothing and mints the amount on the fork; Compose enables it.
+- The balance is what an account holds of the payment asset, less the
+  asset's minimum of one unit, which stays in the account: anyone who sends
+  the asset funds an account. A first top-up to an address also delivers the
+  minimum, so the balance rises by the amount. A payout to an account that
+  held nothing shows one unit less than paid.
+- Removed: the simulated deposits and withdrawals (`/api/bramp/*`,
+  `/api/admin/bramp/*`), the fixture funding route `/api/admin/fund`, their
+  commands and `ENABLE_MOCK_FUNDING`. Withdrawals come back with a real
+  payment provider.
 
 - Compose gives PostgreSQL a 256 MB `/dev/shm` instead of the 64 MB default.
   With the default, a database with many relations could fill it, and

@@ -93,13 +93,14 @@ pub(crate) struct Config {
     pub(crate) database_url: String,
     pub(crate) allowed_origins: BTreeSet<String>,
     pub(crate) cookie_secure: bool,
-    pub(crate) enable_mock_funding: bool,
     pub(crate) dispute_channel_allow_participants: bool,
     pub(crate) admin_username: String,
     pub(crate) admin_password: Zeroizing<String>,
     pub(crate) openapi: String,
     pub(crate) platform: protocol::PlatformProfile,
     pub(crate) chain: ChainConfig,
+    /// The payment provider of top-ups, if any.
+    pub(crate) payments: Option<crate::top_ups::Payments>,
 }
 /// The contracts on a fork of Kreivo, in this process.
 pub(crate) struct ChainConfig {
@@ -200,11 +201,6 @@ impl Config {
             Ok("true") | Err(_) => true,
             _ => return Err(Error::Config),
         };
-        let enable_mock_funding = match env::var("ENABLE_MOCK_FUNDING").as_deref() {
-            Ok("true") => true,
-            Ok("false") | Err(_) => false,
-            _ => return Err(Error::Config),
-        };
         let dispute_channel_allow_participants =
             match env::var("DISPUTE_CHANNEL_ALLOW_PARTICIPANTS").as_deref() {
                 Ok("true") => true,
@@ -212,6 +208,7 @@ impl Config {
                 _ => return Err(Error::Config),
             };
         let chain = ChainConfig::from_env(&required_secret)?;
+        let payments = crate::top_ups::Payments::from_env(&origins)?;
         Ok(Self {
             bind_addr: env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into()),
             database_url: env::var("ADAPTER_DATABASE_URL").unwrap_or_else(|_| {
@@ -219,7 +216,6 @@ impl Config {
             }),
             allowed_origins: origins,
             cookie_secure,
-            enable_mock_funding,
             dispute_channel_allow_participants,
             admin_username: env::var("BOOTSTRAP_ADMIN_USERNAME").unwrap_or_else(|_| "admin".into()),
             admin_password: required_secret("BOOTSTRAP_ADMIN_PASSWORD_FILE")?,
@@ -230,6 +226,7 @@ impl Config {
                     .map(std::path::Path::new),
             )?,
             chain,
+            payments,
         })
     }
 }
@@ -322,7 +319,6 @@ impl App {
                 snapshot: chain.snapshot.clone(),
                 data_dir: chain.data_dir.clone(),
                 contracts_dir: chain.contracts_dir.clone(),
-                mock_funding: config.enable_mock_funding,
                 operator_user: config.admin_username.to_ascii_lowercase(),
                 community: chain.community,
                 track: chain.track,
@@ -376,7 +372,7 @@ impl App {
     }
     pub(crate) async fn snapshot(&self) -> Result<CoreSnapshot, Error> {
         let snapshot = self.chain.snapshot().await?;
-        if snapshot.schema_version != 5 {
+        if snapshot.schema_version != 6 {
             return Err(Error::Dependency);
         }
         Ok(snapshot)

@@ -218,8 +218,8 @@ mod tests {
         // Selectors recorded in the pinned Dao metadata.
         assert_eq!(message("new", ()), [0x9b, 0xae, 0x9d, 0x5e]);
         assert_eq!(
-            message("configure_accounting", true),
-            [0x7a, 0x6b, 0x80, 0x76, 1]
+            message("configure_accounting", ()),
+            [0x7a, 0x6b, 0x80, 0x76]
         );
     }
 

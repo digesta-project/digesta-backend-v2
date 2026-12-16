@@ -2,9 +2,9 @@
 //! selecting an authorized entity and verifying its immutable record.
 use super::MetadataCommitmentV1;
 use crate::{
-    AccountId32, BalanceView, CalendarView, EntityId, Money, PayloadHash, PlanningView,
-    ProjectEvaluation, ProjectView, ProposalView, ProviderInfo, Qualifications, ReputationView,
-    UnixSeconds, WorkerMode, WorkerView,
+    AccountId32, CalendarView, EntityId, Money, PayloadHash, PlanningView, ProjectEvaluation,
+    ProjectView, ProposalView, ProviderInfo, Qualifications, ReputationView, UnixSeconds,
+    WorkerMode, WorkerView,
 };
 use parity_scale_codec::{Decode, Encode};
 use serde::{Deserialize, Serialize};
@@ -99,5 +99,5 @@ impl ProjectCore {
 core_dto!(/// Current core facts, with task identity and membership only.
 CoreSnapshot {
     schema_version: u16, info: ProviderInfo, catalog: super::CatalogCore,
-    workers: Vec<WorkerCore>, projects: Vec<ProjectCore>, balances: Vec<BalanceView>
+    workers: Vec<WorkerCore>, projects: Vec<ProjectCore>
 });

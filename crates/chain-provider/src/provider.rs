@@ -112,8 +112,6 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// The directory of `dao.contract` and `project.contract`.
     pub contracts_dir: PathBuf,
-    /// Whether the Dao accepts development funding.
-    pub mock_funding: bool,
     /// The username of the operator's pass account.
     pub operator_user: String,
     /// The ID of a community to set up on the fork, with a usage
@@ -432,6 +430,7 @@ impl Provider {
                 community: config.community,
                 fork: 0,
                 claims: std::collections::BTreeMap::new(),
+                deliveries: std::collections::BTreeSet::new(),
             })),
             ready: std::sync::atomic::AtomicBool::new(resumed),
             stopped: std::sync::atomic::AtomicBool::new(false),
@@ -508,6 +507,7 @@ impl Provider {
             community: config.community,
             fork: 0,
             claims: std::collections::BTreeMap::new(),
+            deliveries: std::collections::BTreeSet::new(),
         };
         let generation = state.shell.info.provider_instance_id;
         state.dao = chain
@@ -539,7 +539,7 @@ impl Provider {
         state.sessions.push(opened);
         let mut configuration = vec![
             message("configure_project_code", project_code),
-            message("configure_accounting", config.mock_funding),
+            message("configure_accounting", ()),
         ];
         // The community's referenda decide disputes in place of the operator.
         if let Some(community) = config.community.filter(|_| config.governance) {
@@ -581,7 +581,7 @@ impl Provider {
         };
         let (dao_code, project_code) = (bundle("dao")?, bundle("project")?);
         let operator = self.0.operator;
-        let input = message("configure_accounting", config.mock_funding);
+        let input = message("configure_accounting", ());
         let returned = self
             .0
             .chain
@@ -1016,6 +1016,57 @@ impl Provider {
             }
             let (_, opened) = provider.new_session(&username, &device).await?;
             Ok((account, UnixSeconds::new(opened.2 / 1000)))
+        })
+        .await
+    }
+
+    /// Deliver `amount` of the payment asset to `to` for the payment
+    /// `reference`, minted by the asset's issuer: on a fork, what a payment
+    /// provider's transfer would be. An address that holds none of the asset
+    /// also gets its minimum, which stays in the account, so what it may
+    /// spend rises by `amount`. The fork and the record of the reference
+    /// are saved together, so a reference is delivered once; a repeat
+    /// returns `false` and changes nothing.
+    ///
+    /// # Errors
+    /// The chain's refusal of the mint, or a failure to save.
+    pub async fn deliver_payment(
+        &self,
+        reference: protocol::EntityId,
+        to: Account,
+        amount: u128,
+    ) -> Result<bool, Error> {
+        let provider = self.clone();
+        self.detached(async move {
+            let _writer = provider.writer().await?;
+            let mut state = (*provider.current()?).clone();
+            if state.deliveries.contains(&reference) {
+                return Ok(false);
+            }
+            provider.0.chain.mock().follow_clock(now_ms()?).await?;
+            let held = provider
+                .0
+                .chain
+                .mock()
+                .read(move |reader| reader.asset_balance(to))
+                .await??;
+            let minimum = u128::from(held == 0);
+            let receipt = provider
+                .0
+                .chain
+                .mint(
+                    provider.0.onboarding.clone(),
+                    to,
+                    amount.checked_add(minimum).ok_or(Error::Limit)?,
+                )
+                .await?;
+            if let Some(failure) = &receipt.failure {
+                tracing::warn!(failure, "the fork refused a payment's delivery");
+                return Err(Error::Invariant("payment_not_delivered"));
+            }
+            state.deliveries.insert(reference);
+            provider.commit(state, true).await?;
+            Ok(true)
         })
         .await
     }
@@ -1758,21 +1809,8 @@ impl ProviderApi for Provider {
             .await
     }
 
-    async fn bramp_deposit(
-        &self,
-        origin: Account,
-        id: protocol::EntityId,
-    ) -> transport::Result<protocol::DepositView> {
-        self.read(move |reader, state| reads::bramp_deposit(reader, state, origin, id))
-            .await
-    }
-
-    async fn bramp_withdrawal(
-        &self,
-        origin: Account,
-        id: protocol::EntityId,
-    ) -> transport::Result<protocol::WithdrawalView> {
-        self.read(move |reader, state| reads::bramp_withdrawal(reader, state, origin, id))
+    async fn payment_balance(&self, account: Account) -> transport::Result<protocol::BalanceView> {
+        self.read(move |reader, _| reads::balance(reader, account))
             .await
     }
 }

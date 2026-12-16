@@ -45,8 +45,6 @@ fn privileged(command: &ProviderCommand) -> bool {
         ProviderCommand::PromoteCoordinator(_)
             | ProviderCommand::UpsertCatalogEntry(_)
             | ProviderCommand::DeleteCatalogEntry(_)
-            | ProviderCommand::FundAccount(_)
-            | ProviderCommand::ConfirmDeposit { .. }
             | ProviderCommand::DecideSkillRequest(_)
             | ProviderCommand::SetScorePolicy(_)
             | ProviderCommand::SetCompensationPolicy(_)
@@ -66,18 +64,6 @@ pub(crate) async fn authorize(
         };
     }
     let account = session.view.account_id;
-    match command {
-        ProviderCommand::CreateDeposit(_) | ProviderCommand::CreateWithdrawal(_) => {
-            return Ok(());
-        }
-        ProviderCommand::CancelWithdrawal { withdrawal_id } => {
-            if !session.view.is_admin {
-                crate::bramp::read_withdrawal(app, account, *withdrawal_id).await?;
-            }
-            return Ok(());
-        }
-        _ => {}
-    }
     let snapshot = app.snapshot().await?;
     if let Some(id) = command.project_id() {
         let project = snapshot
@@ -244,14 +230,11 @@ pub(crate) async fn enqueue(
         .await?;
         return Err(error);
     }
-    // An administrator cancels a withdrawal and decides a dispute as the
-    // operator; anyone else as themselves.
+    // An administrator decides a dispute as the operator; anyone else as
+    // themselves.
     let (wallet, account) = if privileged(&command)
-        || (session.view.is_admin
-            && matches!(
-                command,
-                ProviderCommand::CancelWithdrawal { .. } | ProviderCommand::ResolveDispute { .. }
-            )) {
+        || (session.view.is_admin && matches!(command, ProviderCommand::ResolveDispute { .. }))
+    {
         let system: WalletView = app.get("/internal/system-wallet").await?;
         let info: ProviderInfo = app.chain.info().await?;
         if system.principal_id.is_some()

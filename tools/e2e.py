@@ -44,6 +44,19 @@ def require(condition, message):
         raise AssertionError(message)
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Answer a redirect as it is, as a browser's next stop."""
+
+    def redirect_request(self, *_):
+        return None
+
+
+def held(available):
+    """What an account holds, given what it may spend: the asset's minimum of
+    one unit stays in any account that holds some."""
+    return available + (available > 0)
+
+
 class Client:
     secret_markers = ()
 
@@ -118,6 +131,27 @@ class Client:
                     f"operation terminated: {operation.get('errorCode')}")
             time.sleep(0.1)
         raise AssertionError(f"operation did not finalize: {key}")
+
+    def top_up(self, amount, action="pay", method="card"):
+        """Top up this account at the fake payment provider: open a checkout,
+        then pay or decline there, as the browser would, and read the top-up."""
+        return_url = self.origin + "/fund"
+        created = self.request("POST", "/api/top-ups", {
+            "amount": str(amount), "method": method, "returnUrl": return_url,
+        }, 201, {"Idempotency-Key": "0x" + secrets.token_hex(16)})
+        require(created["status"] == "awaiting_payment", "a new top-up is not awaiting payment")
+        checkout = self.base + urllib.parse.urlsplit(created["checkoutUrl"]).path
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
+        form = urllib.request.Request(checkout, data=("action=" + action).encode(), method="POST", headers={
+            "Origin": self.origin, "Content-Type": "application/x-www-form-urlencoded"})
+        try:
+            opener.open(form, timeout=DEVICE_SECONDS).close()
+            raise AssertionError("the checkout did not send the browser back")
+        except urllib.error.HTTPError as answer:
+            require(answer.code == 303
+                    and answer.headers["Location"] == return_url + "?topUpId=" + created["topUpId"],
+                    "the checkout sent the browser elsewhere")
+        return self.request("GET", "/api/top-ups/" + created["topUpId"])
 
     def first_sse_after(self, cursor):
         request = urllib.request.Request(
@@ -250,10 +284,11 @@ def prepare_single(base, admin_password, milestones=1):
     coordinator_account, worker_account = (actor.session["accountId"] for actor in (coordinator, worker))
     admin.command("POST", "/api/admin/coordinators", {"account": coordinator_account})
     coordinator.command("PUT", "/api/workers/me/mode", {"mode": "Coordinator"})
-    admin.command("POST", "/api/admin/fund", {"account": client.session["accountId"], "amount": "10000"})
+    funded = client.top_up(10000)
+    require(funded["status"] == "delivered", "the top-up was not delivered")
     client.request("POST", "/api/projects", {"title": "Forged", "description": ""}, 403,
                    {"X-CSRF-Token": "forged"})
-    outsider.request("POST", "/api/admin/fund", {"account": worker_account, "amount": "1"}, 403)
+    outsider.request("GET", "/api/top-ups/" + funded["topUpId"], expected=404)
     client.request("GET", "/api/catalog", expected=403, headers={"Origin": "https://untrusted.invalid"})
     project_op = client.command("POST", "/api/projects", {"title": "Signed POC", "description": "Integration flow"})
     project_id = project_op["receipt"]["createdEntityId"]
@@ -319,7 +354,8 @@ def exercise(base, admin_password, _api):
     replay = client.command("POST", milestone_path + "/accept-completion", acceptance, key)
     require(first == replay, "idempotent replay failed")
     balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in (client, coordinator, worker)]
-    require(balances == [9000, 100, 900] and sum(balances) == 10000, "escrow payout conservation failed")
+    require(balances == [9000, 99, 899] and sum(map(held, balances)) == 10001,
+            "escrow payout conservation failed")
     project = client.request("GET", project_path)
     require(project["executionEscrow"] == "0", "settled funds left in escrow")
     directory = {entry["account"]: entry for entry in client.request("GET", "/api/workers")}
@@ -475,7 +511,7 @@ def exercise_dispute(base, admin_password, api):
     decider.command("POST", decide, {"workerPercent": 37})
     require(anonymous.request("GET", "/api/disputes?status=Open") == [], "a resolved dispute is listed open")
     balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in (client, coordinator, worker)]
-    require(balances == [8630, 37, 333], f"the split paid {balances}")
+    require(balances == [8630, 36, 332], f"the split paid {balances}")
     case = anonymous.request("GET", f"/api/disputes/{dispute_id}")
     resolution = case["dispute"]["resolution"]
     require(case["dispute"]["status"] == "Resolved" and resolution["workerPercent"] == 37,
@@ -530,7 +566,8 @@ def exercise_dispute(base, admin_password, api):
             f"the opening's claim stands as {opening_claims}")
     admin.command("POST", f"/api/admin/disputes/{second_dispute}/resolution", {"workerPercent": 100})
     balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in (client, coordinator, worker)]
-    require(balances == [8630, 137, 1233] and sum(balances) == 10000, f"the second split paid {balances}")
+    require(balances == [8630, 136, 1232] and sum(map(held, balances)) == 10001,
+            f"the second split paid {balances}")
     project = client.request("GET", project_path)
     require(project["completed"] and project["executionEscrow"] == "0", "the project did not complete")
     for case_id, percent in ((dispute_id, 37), (second_dispute, 100)):
@@ -624,7 +661,7 @@ def decide_by_referendum(anonymous, client, coordinator, worker, dispute_id, pro
         require(time.monotonic() < deadline, "the approved claim did not resolve the dispute")
         time.sleep(3)
     balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in (client, coordinator, worker)]
-    require(balances == [8630, 37, 333], f"the community's split paid {balances}")
+    require(balances == [8630, 36, 332], f"the community's split paid {balances}")
     case = anonymous.request("GET", f"/api/disputes/{dispute_id}")["dispute"]
     require(case["resolution"]["workerPercent"] == 37, "the dispute does not show the community's decision")
     late = client.command("POST", claims, {"workerPercent": 10}, expected_outcome="Failed")
@@ -666,7 +703,7 @@ def exercise_multi_milestone(base, admin_password, _api):
     for actor in coordinators:
         admin.command("POST", "/api/admin/coordinators", {"account": actor.session["accountId"]})
         actor.command("PUT", "/api/workers/me/mode", {"mode": "Coordinator"})
-    admin.command("POST", "/api/admin/fund", {"account": client.session["accountId"], "amount": "20000"})
+    require(client.top_up(20000)["status"] == "delivered", "the top-up was not delivered")
     operation = client.command("POST", "/api/projects", {"title": "Four milestones", "description": "Teams 5/3/4/2"})
     project_path = "/api/projects/" + operation["receipt"]["createdEntityId"]
     project = client.request("GET", project_path)
@@ -770,9 +807,12 @@ def exercise_multi_milestone(base, admin_password, _api):
                 + ["NotStarted"] * max(0, 2 - index), "settlement changed milestone sequence")
         require(project["completed"] == (index == 3), "project completion did not follow final milestone")
         balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in people]
-        require(balances[0] == 7000 and sum(balances) + escrow == 20000, "multi-team token conservation failed")
-        require(balances[3:8] == expected_balances and balances[8:] == [0] * 5, "wrong workers received payments")
-        require(coordinator.request("GET", "/api/balance")["available"] == str(expected_coordinator_balance),
+        require(balances[0] == 7000 and sum(map(held, balances)) + escrow == 20001,
+                "multi-team token conservation failed")
+        require(list(map(held, balances[3:8])) == expected_balances and balances[8:] == [0] * 5,
+                "wrong workers received payments")
+        require(held(int(coordinator.request("GET", "/api/balance")["available"]))
+                == expected_coordinator_balance,
                 "coordinator fee missing or duplicated")
         directory = {entry["account"]: entry for entry in client.request("GET", "/api/workers")}
         for slot, worker in enumerate(workers):
@@ -892,49 +932,19 @@ def remove_the_passkey(base, owner, username, password, passkey_id):
         Client(base).request("POST", "/api/auth/passkeys/login/options", {"username": username}, 401)
 
 
-def exercise_bramp(base, admin, owner, outsider):
+def exercise_top_ups(owner, outsider):
+    """A top-up raises what its owner may spend by its amount, once, and only
+    when paid; a declined one moves nothing."""
     initial = int(owner.request("GET", "/api/balance")["available"])
-    deposit = owner.command("POST", "/api/bramp/deposits", {"amount": "25"})
-    deposit_id = deposit["receipt"]["createdEntityId"]
-    path = "/api/bramp/deposits/" + deposit_id
-    pending = owner.request("GET", path)
-    require(pending["status"] == "Pending" and pending["owner"] == owner.session["accountId"]
-            and pending["destination"] == pending["owner"] and pending["amount"] == "25",
-            "deposit terms changed before confirmation")
-    require(int(owner.request("GET", "/api/balance")["available"]) == initial,
-            "pending deposit changed spendable balance")
-    outsider.request("GET", path, expected=404)
-    confirm_path = "/api/admin/bramp/deposits/" + deposit_id + "/confirm"
-    outsider.request("POST", confirm_path, expected=403)
-    key = "0x" + secrets.token_hex(16)
-    first = admin.command("POST", confirm_path, operation_id=key)
-    require(admin.command("POST", confirm_path, operation_id=key) == first,
-            "deposit replay changed the receipt")
-    repeated = admin.command("POST", confirm_path, expected_outcome="Failed")
-    require(repeated["receipt"]["outcome"]["code"] == "deposit_already_confirmed",
-            "a second deposit confirmation was not rejected")
-    require(owner.request("GET", path)["status"] == "Confirmed"
-            and int(owner.request("GET", "/api/balance")["available"]) == initial + 25,
-            "deposit was not credited exactly once")
-
-    excessive = owner.command("POST", "/api/bramp/withdrawals",
-                              {"amount": str(initial + 26)}, expected_outcome="Failed")
-    require(excessive["receipt"]["outcome"]["code"] == "insufficient_balance",
-            "withdrawal spent more than the free balance")
-    withdrawal = owner.command("POST", "/api/bramp/withdrawals", {"amount": "20"})
-    withdrawal_id = withdrawal["receipt"]["createdEntityId"]
-    withdrawal_path = "/api/bramp/withdrawals/" + withdrawal_id
-    require(owner.request("GET", withdrawal_path)["status"] == "Pending"
-            and int(owner.request("GET", "/api/balance")["available"]) == initial + 5,
-            "pending withdrawal did not hold free payment units")
-    outsider.request("GET", withdrawal_path, expected=404)
-    outsider.request("POST", withdrawal_path + "/cancel", expected=404)
-    owner.command("POST", withdrawal_path + "/cancel")
-    repeated = owner.command("POST", withdrawal_path + "/cancel", expected_outcome="Failed")
-    require(repeated["receipt"]["outcome"]["code"] == "withdrawal_already_cancelled"
-            and owner.request("GET", withdrawal_path)["status"] == "Cancelled"
-            and int(owner.request("GET", "/api/balance")["available"]) == initial + 25,
-            "withdrawal cancellation did not restore the hold exactly once")
+    declined = owner.top_up(7, action="decline", method="bank")
+    require(declined["status"] == "failed", "a declined top-up did not fail")
+    require(int(owner.request("GET", "/api/balance")["available"]) == initial, "a declined top-up moved funds")
+    outsider.request("GET", "/api/top-ups/" + declined["topUpId"], expected=404)
+    paid = owner.top_up(25)
+    require(paid["status"] == "delivered" and paid["amount"] == "25"
+            and paid["destination"] == owner.session["accountId"], "the top-up's terms changed")
+    require(int(owner.request("GET", "/api/balance")["available"]) == initial + 25,
+            "the top-up did not deliver its amount exactly")
 
 
 def exercise_catalog(admin, worker, outsider):
@@ -1006,8 +1016,8 @@ def exercise_auxiliary(base, admin_password, api):
     # Any of the account's passkeys logs in: the older one does below.
     newer, newer_id = add_a_passkey(api, owner, password)
     # A restart ends every session and their keys are gone: after it only the
-    # passkey's login opens a session for the owner, so the owner's deposits
-    # and withdrawals are signed by that session or by none.
+    # passkey's login opens a session for the owner, so the owner's operations
+    # are signed by that session or by none.
     api.restart()
     ended = owner.request("GET", "/api/auth/session", expected=401)
     require(ended["code"] == "session_expired", f"a session the restart ended answered {ended}")
@@ -1015,7 +1025,11 @@ def exercise_auxiliary(base, admin_password, api):
     for actor, username in zip((worker, outsider), usernames[1:]):
         actor.authenticate("/api/auth/login", {"username": username, "password": password})
     with_passkey = log_in_with_the_passkey(base, passkey, usernames[0], owner.session)
-    exercise_bramp(base, admin, with_passkey, outsider)
+    with_passkey.command("POST", "/api/workers", {
+        "displayName": "Signed by a passkey", "qualifications": {"roleIds": [3], "skillIds": [1]},
+        "calendar": {"defaultWeeklyMinutes": 600, "overrides": []},
+    })
+    exercise_top_ups(with_passkey, outsider)
     owner.authenticate("/api/auth/login", {"username": usernames[0], "password": password})
     # The passkey logs in beside a session of the password's too.
     older_session = log_in_with_the_passkey(base, passkey, usernames[0], owner.session)
@@ -1198,7 +1212,7 @@ def run_on_fork(binaries, snapshot, scenario=exercise):
             "DERIVATION_SECRET_FILE": str(directory / "derivation-secret"),
             "ALLOWED_ORIGINS": ",".join(ORIGINS), "COOKIE_SECURE": "false",
             "WEBAUTHN_RP_ID": PASSKEY_HOST, "WEBAUTHN_ORIGIN": PASSKEY_ORIGIN,
-            "ENABLE_MOCK_FUNDING": "true",
+            "PAYMENT_PROVIDER": "fake", "PUBLIC_BASE_URL": ORIGINS[0],
             "BOOTSTRAP_ADMIN_USERNAME": "admin",
             "BOOTSTRAP_ADMIN_PASSWORD_FILE": str(directory / "bootstrap-admin-password"),
             "OPENAPI_PATH": str(ROOT / "api/openapi.json"),

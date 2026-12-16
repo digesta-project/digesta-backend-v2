@@ -50,6 +50,8 @@ mod task_execution;
 mod task_history;
 #[path = "tasks/test_support.rs"]
 mod task_support;
+#[path = "top_ups_tests.rs"]
+mod top_ups;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 const PASSWORD: &str = "adapter-test-password-123";
@@ -72,6 +74,8 @@ struct FakeAccounts {
     sessions: BTreeMap<AccountId32, u64>,
     /// Whether a write reached the chain and was not saved.
     stopped: bool,
+    /// The payments delivered, by reference.
+    deliveries: BTreeMap<EntityId, (AccountId32, u128)>,
 }
 type ChainResult<T> = Result<T, chain_provider::Error>;
 impl FakeChain {
@@ -95,6 +99,26 @@ impl FakeChain {
     }
     pub(crate) fn saved(&self) -> bool {
         self.accounts().is_ok_and(|accounts| accounts.started)
+    }
+    /// Record a payment's delivery once; whether this call recorded it.
+    pub(crate) fn deliver_payment(
+        &self,
+        reference: EntityId,
+        to: AccountId32,
+        amount: u128,
+    ) -> bool {
+        self.accounts().is_ok_and(|mut accounts| {
+            accounts
+                .deliveries
+                .insert(reference, (to, amount))
+                .is_none()
+        })
+    }
+    /// The payments delivered, by reference.
+    pub(crate) fn deliveries(&self) -> BTreeMap<EntityId, (AccountId32, u128)> {
+        self.accounts()
+            .map(|accounts| accounts.deliveries.clone())
+            .unwrap_or_default()
     }
     /// The operator's pass account is the fake provider's root account.
     pub(crate) fn open(
@@ -270,7 +294,7 @@ pub(crate) fn info() -> ProviderInfo {
 fn fake() -> Result<Arc<Mutex<Fake>>, ContractError> {
     Ok(Arc::new(Mutex::new(Fake {
         snapshot: protocol::provider_core::CoreSnapshot {
-            schema_version: 5,
+            schema_version: 6,
             info: info(),
             catalog: protocol::provider_core::CatalogCore {
                 roles: vec![],
@@ -281,7 +305,6 @@ fn fake() -> Result<Arc<Mutex<Fake>>, ContractError> {
             },
             workers: vec![],
             projects: vec![],
-            balances: vec![],
         },
         jobs: BTreeMap::new(),
         receipts: BTreeMap::new(),
@@ -327,6 +350,14 @@ fn internal(fake: Arc<Mutex<Fake>>) -> Router {
                 let mut fake = fake.lock().await;
                 if fake.snapshot_failures > 0 { fake.snapshot_failures -= 1; return StatusCode::SERVICE_UNAVAILABLE.into_response(); }
                 Json(fake.snapshot.clone()).into_response()
+            }),
+        )
+        // The fake chain's accounts hold nothing of the payment asset.
+        .route(
+            "/internal/balance",
+            get(|axum::extract::Query(query): axum::extract::Query<BTreeMap<String, String>>| async move {
+                let account = parse(query.get("account").ok_or(Error::Invalid)?)?;
+                Ok::<_, Error>(Json(BalanceView { account, asset_id: 1, available: Money::ZERO }))
             }),
         )
         .route(
@@ -506,7 +537,6 @@ fn test_config(database_url: String, internal: &Server) -> Result<Config, Error>
             "http://localhost:3000".into(),
         ]),
         cookie_secure: false,
-        enable_mock_funding: true,
         dispute_channel_allow_participants: false,
         admin_username: "admin".into(),
         admin_password: Zeroizing::new(PASSWORD.into()),
@@ -522,6 +552,10 @@ fn test_config(database_url: String, internal: &Server) -> Result<Config, Error>
             governance: false,
             fake: Some(internal.chain.clone()),
         },
+        payments: Some(crate::top_ups::Payments::new(
+            "http://localhost:8088",
+            &BTreeSet::from(["http://localhost:8088".into()]),
+        )?),
     })
 }
 async fn register(app: &App, name: &str) -> Result<(Session, String), Box<dyn std::error::Error>> {
@@ -837,13 +871,10 @@ async fn http_auth_cors_csrf_password_and_typed_commands() -> TestResult {
         .await?;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     let response = client
-        .post(format!("{}/api/admin/fund", adapter.url))
+        .post(format!("{}/api/admin/coordinators", adapter.url))
         .header(header::COOKIE, &cookie)
         .header("X-CSRF-Token", &user.view.csrf_token)
-        .json(&FundAccountRequest {
-            account: user.view.account_id,
-            amount: Money::new(10),
-        })
+        .json(&serde_json::json!({"account": user.view.account_id}))
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
@@ -2332,7 +2363,6 @@ async fn chain_app(snapshot: &str, data_dir: &std::path::Path) -> Result<Arc<App
             database_url: format!("{base}{separator}options=-csearch_path%3D{schema}"),
             allowed_origins: BTreeSet::from(["http://localhost:8088".into()]),
             cookie_secure: false,
-            enable_mock_funding: true,
             dispute_channel_allow_participants: false,
             admin_username: "admin".into(),
             admin_password: Zeroizing::new(PASSWORD.into()),
@@ -2348,6 +2378,10 @@ async fn chain_app(snapshot: &str, data_dir: &std::path::Path) -> Result<Arc<App
                 governance: false,
                 fake: None,
             },
+            payments: Some(crate::top_ups::Payments::new(
+                "http://localhost:8088",
+                &BTreeSet::from(["http://localhost:8088".into()]),
+            )?),
         })
         .await?,
     );

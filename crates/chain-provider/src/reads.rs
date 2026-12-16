@@ -32,7 +32,7 @@ pub(crate) fn task_allocation(
 pub(crate) fn snapshot(reader: &mut kreivo::Reader<'_>, state: &State) -> Result<CoreSnapshot> {
     let facts = facts::read(reader, state)?;
     Ok(CoreSnapshot {
-        schema_version: 5,
+        schema_version: 6,
         info: info(state),
         catalog: CatalogCore {
             roles: facts.roles.into_values().collect(),
@@ -51,15 +51,6 @@ pub(crate) fn snapshot(reader: &mut kreivo::Reader<'_>, state: &State) -> Result
         },
         workers: facts.workers.into_values().collect(),
         projects: facts.projects.into_values().collect(),
-        balances: facts
-            .balances
-            .into_iter()
-            .map(|(account, available)| BalanceView {
-                account,
-                asset_id: 1,
-                available,
-            })
-            .collect(),
     })
 }
 pub(crate) fn task_state(reader: &mut kreivo::Reader<'_>, state: &State) -> Result<TaskState> {
@@ -242,39 +233,16 @@ pub(crate) fn cases(
     }
     Ok(cases)
 }
-pub(crate) fn bramp_deposit(
-    reader: &mut kreivo::Reader<'_>,
-    state: &State,
-    origin: AccountId32,
-    id: EntityId,
-) -> Result<DepositView> {
-    let deposit = facts::deposit(reader, state, id)?
-        .ok_or_else(|| refused(ApiError::domain("deposit_not_found")))?;
-    if deposit.deposit_id != id {
-        return Err(refused(ApiError::unavailable()));
-    }
-    if origin != deposit.owner && origin != info(state).root_account {
-        return Err(refused(ApiError::domain(
-            "deposit_owner_or_system_required",
-        )));
-    }
-    Ok(deposit)
-}
-pub(crate) fn bramp_withdrawal(
-    reader: &mut kreivo::Reader<'_>,
-    state: &State,
-    origin: AccountId32,
-    id: EntityId,
-) -> Result<WithdrawalView> {
-    let withdrawal = facts::withdrawal(reader, state, id)?
-        .ok_or_else(|| refused(ApiError::domain("withdrawal_not_found")))?;
-    if withdrawal.withdrawal_id != id {
-        return Err(refused(ApiError::unavailable()));
-    }
-    if origin != withdrawal.owner && origin != info(state).root_account {
-        return Err(refused(ApiError::domain(
-            "withdrawal_owner_or_system_required",
-        )));
-    }
-    Ok(withdrawal)
+/// What `account` may spend of the payment asset: what it holds, less the
+/// asset's minimum of one unit, which a payment keeps in the account.
+pub(crate) fn balance(reader: &kreivo::Reader<'_>, account: AccountId32) -> Result<BalanceView> {
+    let held = reader
+        .asset_balance(account)
+        .map_err(|_| refused(ApiError::unavailable()))?;
+    let available = u64::try_from(held.saturating_sub(1)).unwrap_or(u64::MAX);
+    Ok(BalanceView {
+        account,
+        asset_id: 1,
+        available: Money::new(available),
+    })
 }

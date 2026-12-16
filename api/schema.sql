@@ -356,3 +356,22 @@ CREATE INDEX task_freezes_project ON task_freezes(provider_instance_id,project_i
 CREATE INDEX operations_task_project_order
     ON operations(provider_instance_id,task_project_id,creation_sequence)
     WHERE task_project_id IS NOT NULL;
+
+-- Top-ups at a payment provider; the provider delivers the payment asset.
+CREATE TABLE top_ups (
+    top_up_id TEXT PRIMARY KEY,
+    owner_account TEXT NOT NULL,
+    idempotency_key TEXT,
+    provider TEXT NOT NULL,
+    amount BIGINT NOT NULL CHECK (amount > 0),
+    method TEXT NOT NULL CHECK (method IN ('card', 'bank')),
+    destination TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('awaiting_payment', 'paid', 'delivered', 'failed')),
+    checkout_url TEXT NOT NULL,
+    return_url TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    expires_at BIGINT NOT NULL,
+    UNIQUE (owner_account, idempotency_key)
+);
+CREATE INDEX top_ups_paid ON top_ups (created_at) WHERE status = 'paid';

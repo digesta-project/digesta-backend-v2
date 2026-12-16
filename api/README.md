@@ -81,10 +81,27 @@ Optional: `WEBAUTHN_RP_ID` defaults to `localhost` and `WEBAUTHN_ORIGIN` to
 `http://localhost:8088`; configure both for the browser's exact RP/origin.
 Non-local origins must use HTTPS. `BIND_ADDR` defaults to `0.0.0.0:8080`, `BOOTSTRAP_ADMIN_USERNAME`
 to `admin`, `OPENAPI_PATH` to `api/openapi.json`, `COOKIE_SECURE` to
-`true`, and `ENABLE_MOCK_FUNDING` to `false`. Set `COOKIE_SECURE=false` only
-for local HTTP. The funding flag exposes fixture-only `/api/admin/fund`; a
-normal mock deployment uses simulated Bramp deposit requests. `/health` and `/ready`
+`true`. Set `COOKIE_SECURE=false` only for local HTTP. `/health` and `/ready`
 are internal deployment probes, not public gateway routes.
+
+### Top-ups
+
+An account's balance is what it holds of the payment asset; what it may
+spend leaves the asset's minimum of one unit in the account. A client tops it
+up at a payment provider: `POST /api/top-ups` opens a checkout, the browser
+goes to its `checkoutUrl`, and the provider sends it back to the `returnUrl`
+with `topUpId` added. The provider delivers the amount to the destination,
+and the first delivery to an address that holds nothing also brings the
+minimum.
+
+- `PAYMENT_PROVIDER`: `fake`, or unset for no top-ups. The fake provider is
+  for development and staging: its checkout is a page of this API, it charges
+  nothing, and paying mints the amount on the fork, once per top-up.
+- `PUBLIC_BASE_URL` (with a provider): the browser's origin for this API, one
+  of `ALLOWED_ORIGINS`, where the checkout's page is.
+- A paid top-up whose delivery failed is delivered again within a minute.
+- A real provider will report payments to a signed endpoint of its own; none
+  is wired yet.
 
 ### Accounts and sessions
 
@@ -105,7 +122,6 @@ lifetime is the session's.
 - A passkey works only on the page whose host is `WEBAUTHN_RP_ID`: the chain
   ties a passkey to the host of the page that created it. The API does not
   start unless `WEBAUTHN_RP_ID` is the host of `WEBAUTHN_ORIGIN`.
-- `ENABLE_MOCK_FUNDING` reaches the Dao at the fork's first start only.
 - A password that is lost cannot be reset: nothing but its device, or a
   passkey for the calls a passkey may make, speaks for the account.
 
@@ -139,8 +155,7 @@ the explicit authorized mutation. The public worker directory strips reservation
 
 The API also exposes canonical `/api/task-storages/{storageId}` and task
 routes while retaining project-nested write aliases. Descriptive profile edits
-are API-local, not business commands; mock Bramp mutations are business
-commands. Workers can submit skill requests, and only the operator can
+are API-local, not business commands. Workers can submit skill requests, and only the operator can
 approve or reject them; approval does not qualify the requester automatically.
 Passkey registration, listing, removal and username-first login use the same
 principal, account and session contract as password login. An email

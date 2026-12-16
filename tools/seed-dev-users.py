@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Create the disposable development actors through the current public API.
 
-Run after starting the backend. Existing actors are checked and reused; balances
-below 1000 payment units are topped up through simulated Bramp/operator confirmation.
+Run after starting the backend with the fake payment provider. Existing actors
+are checked and reused; balances below 1000 payment units are topped up there.
 """
 import argparse
 import importlib.util
@@ -58,8 +58,7 @@ def seed(base, admin_password, origin=poc.ORIGINS[0]):
                         actor.command("PUT", "/api/workers/me/mode", {"mode": "Coordinator"})
             available = int(actor.request("GET", "/api/balance")["available"])
             if available < 1000:
-                deposit = actor.command("POST", "/api/bramp/deposits", {"amount": str(1000 - available)})
-                admin.command("POST", "/api/admin/bramp/deposits/" + deposit["receipt"]["createdEntityId"] + "/confirm")
+                poc.require(actor.top_up(1000 - available)["status"] == "delivered", "fixture top-up not delivered")
             available = int(actor.request("GET", "/api/balance")["available"])
             poc.require(available >= 1000, "fixture balance missing")
             accounts.append(account)
@@ -70,7 +69,7 @@ def seed(base, admin_password, origin=poc.ORIGINS[0]):
     poc.require(len(set(accounts)) == 16 and len(fixtures) == 13, "wrong fixture actor count")
     poc.require(sum(worker["mode"] == "Coordinator" and worker["coordinatorEligible"] for worker in fixtures) == 3,
                 "wrong coordinator count")
-    print("Verified: 10 workers, 3 coordinators, 3 clients; at least 1000 mock payment units each.")
+    print("Verified: 10 workers, 3 coordinators, 3 clients; at least 1000 payment units each.")
     return balances
 
 

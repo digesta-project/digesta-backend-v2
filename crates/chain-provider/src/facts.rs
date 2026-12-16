@@ -19,7 +19,6 @@ pub(crate) struct Facts {
     pub compensation_policy: CompensationPolicy,
     pub workers: BTreeMap<AccountId32, WorkerCore>,
     pub projects: BTreeMap<EntityId, protocol::provider_core::ProjectCore>,
-    pub balances: BTreeMap<AccountId32, Money>,
     pub disputes: BTreeMap<EntityId, Dispute>,
     pub next_task_id: u32,
 }
@@ -36,20 +35,6 @@ pub(crate) fn project_code(
     let header: Dao = Storage::new(reader).entry(dao, 0u32)?;
     Ok(header.project_code)
 }
-pub(crate) fn deposit(
-    reader: &mut kreivo::Reader<'_>,
-    state: &State,
-    id: EntityId,
-) -> Result<Option<DepositView>, Error> {
-    Storage::new(reader).optional_entry(&state.dao, (102u32, id))
-}
-pub(crate) fn withdrawal(
-    reader: &mut kreivo::Reader<'_>,
-    state: &State,
-    id: EntityId,
-) -> Result<Option<WithdrawalView>, Error> {
-    Storage::new(reader).optional_entry(&state.dao, (103u32, id))
-}
 
 pub(crate) type Reason = (
     EntityId,
@@ -62,14 +47,6 @@ pub(crate) type Reason = (
 #[derive(Decode)]
 struct Bank {
     enabled: bool,
-    _mock_funding: bool,
-    #[codec(skip)]
-    accounts: Vec<AccountId32>,
-    _minted: Money,
-    #[codec(skip)]
-    deposits: Vec<EntityId>,
-    #[codec(skip)]
-    withdrawals: Vec<EntityId>,
 }
 // Standard ink Mapping/StorageVec handles encode zero bytes. Encoded scalars follow
 // Config, Projects and Bank at manifest.sourceCommit; bundle identity rejects older layouts.
@@ -229,9 +206,6 @@ impl<'a, 'b> Storage<'a, 'b> {
         header._proposals = self.index(address, 54)?;
         header.projects = self.index(address, 55)?;
         header.disputes = self.index(address, 56)?;
-        header.bank.accounts = self.index(address, 150)?;
-        header.bank.deposits = self.index(address, 151)?;
-        header.bank.withdrawals = self.index(address, 152)?;
         Ok(header)
     }
     pub(crate) fn value<T: Decode>(
@@ -438,22 +412,6 @@ pub(crate) fn read(reader: &mut kreivo::Reader<'_>, state: &State) -> Result<Fac
     {
         return Err(Error::InvalidState);
     }
-    let mut balances = BTreeMap::new();
-    for account in dao.bank.accounts {
-        balances.insert(account, reader.value(&state.dao, 100, account)?);
-    }
-    for id in dao.bank.deposits {
-        let deposit: DepositView = reader.value(&state.dao, 102, id)?;
-        if deposit.deposit_id != id {
-            return Err(Error::InvalidState);
-        }
-    }
-    for id in dao.bank.withdrawals {
-        let withdrawal: WithdrawalView = reader.value(&state.dao, 103, id)?;
-        if withdrawal.withdrawal_id != id {
-            return Err(Error::InvalidState);
-        }
-    }
     let mut reasons = Vec::new();
     for index in 0..dao.reasons {
         let reason: Reason = reader.value(&state.dao, 19, index)?;
@@ -479,7 +437,6 @@ pub(crate) fn read(reader: &mut kreivo::Reader<'_>, state: &State) -> Result<Fac
         compensation_policy: dao.compensation_policy,
         workers,
         projects,
-        balances,
         disputes,
         next_task_id: dao.next_task_id,
     })

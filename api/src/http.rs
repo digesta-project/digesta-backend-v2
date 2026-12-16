@@ -15,10 +15,9 @@ use axum::{
 use protocol::provider_core::ProjectCore;
 use protocol::{
     BalanceView, CalendarSummaryView, CatalogKind, CatalogView, DeleteCatalogEntryRequest,
-    EntityId, MAX_SIGNABLE_BYTES, Minutes, Money, NotificationView, NotificationsPage,
-    OperationRef, OperationView, ProjectView, ProviderCommand, ProviderInfo, ProviderInstanceId,
-    RevisionRequest, SessionView, TaskStorageView, TaskView, WalletView, Week, WeeklyCommitment,
-    WorkerSummaryView,
+    EntityId, MAX_SIGNABLE_BYTES, Minutes, NotificationView, NotificationsPage, OperationRef,
+    OperationView, ProjectView, ProviderCommand, ProviderInfo, ProviderInstanceId, RevisionRequest,
+    SessionView, TaskStorageView, TaskView, WalletView, Week, WeeklyCommitment, WorkerSummaryView,
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use std::{
@@ -95,24 +94,6 @@ pub(crate) fn router(app: Arc<App>) -> Router {
             "/api/admin/catalog/skill-requests/{requestId}/decision",
             post(command),
         )
-        .route("/api/bramp/deposits", post(command))
-        .route(
-            "/api/bramp/deposits/{depositId}",
-            get(crate::bramp::deposit),
-        )
-        .route(
-            "/api/admin/bramp/deposits/{depositId}/confirm",
-            post(command),
-        )
-        .route("/api/bramp/withdrawals", post(command))
-        .route(
-            "/api/bramp/withdrawals/{withdrawalId}",
-            get(crate::bramp::withdrawal),
-        )
-        .route(
-            "/api/bramp/withdrawals/{withdrawalId}/cancel",
-            post(command),
-        )
         .route("/api/workers", get(workers).post(command))
         .route("/api/workers/me/qualifications", put(command))
         .route("/api/workers/me/calendar", put(command))
@@ -127,8 +108,13 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route("/api/admin/score-policy", put(command))
         .route("/api/admin/compensation-policy", put(command))
         .route("/api/admin/disputes/{disputeId}/resolution", post(command))
-        .route("/api/admin/fund", post(command))
         .route("/api/balance", get(balance))
+        .route("/api/top-ups", post(crate::top_ups::create))
+        .route("/api/top-ups/{topUpId}", get(crate::top_ups::read))
+        .route(
+            "/api/payment-providers/fake/checkout/{reference}",
+            get(crate::top_ups::checkout).post(crate::top_ups::pay),
+        )
         .route("/api/operations/{operationId}", get(operation))
         .route("/api/notifications", get(notification_page))
         .route("/api/notifications/{notificationId}/read", post(mark_read))
@@ -277,6 +263,7 @@ fn is_public_case(request: &Request) -> bool {
                         | "/api/disputes/{disputeId}/history"
                         | "/api/profiles/{principalId}"
                         | "/api/profiles/{principalId}/{section}/image"
+                        | "/api/payment-providers/fake/checkout/{reference}"
                 )
             })
 }
@@ -305,7 +292,15 @@ async fn boundary(State(app): State<Arc<App>>, mut request: Request, next: Next)
                 | "/api/auth/register"
                 | "/api/auth/passkeys/login/options"
                 | "/api/auth/passkeys/login/verify"
-        );
+        )
+        // The fake provider's checkout answers the browser without a session.
+        || (request.method() == Method::POST
+            && request
+                .extensions()
+                .get::<MatchedPath>()
+                .is_some_and(|path| {
+                    path.as_str() == "/api/payment-providers/fake/checkout/{reference}"
+                }));
     let mutation = !matches!(
         *request.method(),
         Method::GET | Method::HEAD | Method::OPTIONS
@@ -627,18 +622,7 @@ async fn balance(
     State(app): State<Arc<App>>,
     Extension(session): Extension<Session>,
 ) -> Result<Json<BalanceView>, Error> {
-    Ok(Json(
-        app.snapshot()
-            .await?
-            .balances
-            .into_iter()
-            .find(|b| b.account == session.view.account_id)
-            .unwrap_or(BalanceView {
-                account: session.view.account_id,
-                asset_id: 1,
-                available: Money::ZERO,
-            }),
-    ))
+    Ok(Json(app.chain.balance(session.view.account_id).await?))
 }
 async fn operation(
     State(app): State<Arc<App>>,
@@ -714,20 +698,6 @@ async fn command(
         }
         "/api/workers/me/calendar" => ProviderCommand::SetCalendar(json(&headers, &body)?),
         "/api/workers/me/mode" => ProviderCommand::SetWorkerMode(json(&headers, &body)?),
-        "/api/bramp/deposits" => ProviderCommand::CreateDeposit(json(&headers, &body)?),
-        "/api/admin/bramp/deposits/{depositId}/confirm" => {
-            no_body()?;
-            ProviderCommand::ConfirmDeposit {
-                deposit_id: id("depositId")?,
-            }
-        }
-        "/api/bramp/withdrawals" => ProviderCommand::CreateWithdrawal(json(&headers, &body)?),
-        "/api/bramp/withdrawals/{withdrawalId}/cancel" => {
-            no_body()?;
-            ProviderCommand::CancelWithdrawal {
-                withdrawal_id: id("withdrawalId")?,
-            }
-        }
         "/api/projects" => ProviderCommand::CreateProject(json(&headers, &body)?),
         "/api/projects/{projectId}/evaluations" => ProviderCommand::EvaluateProject {
             project_id: id("projectId")?,
@@ -946,9 +916,6 @@ async fn command(
         }
         "/api/disputes/{disputeId}/resolution" => {
             crate::disputes::resolution(&app, id("disputeId")?, json(&headers, &body)?).await?
-        }
-        "/api/admin/fund" if app.config.enable_mock_funding => {
-            ProviderCommand::FundAccount(json(&headers, &body)?)
         }
         _ => return Err(Error::NotFound),
     };

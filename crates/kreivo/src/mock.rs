@@ -465,6 +465,26 @@ impl Reader<'_> {
     pub fn timestamp(&self) -> Result<u64> {
         self.state.timestamp()
     }
+
+    /// What `account` holds of the payment asset: its `Assets.Account`
+    /// entry, whose `AssetAccount` starts with the balance, or 0 without one.
+    pub fn asset_balance(&self, account: AccountId32) -> Result<u128> {
+        let metadata = self.state.sube.metadata();
+        let assets = metadata
+            .pallet_by_name("Assets")
+            .ok_or_else(|| Error::Decode("no Assets pallet".into()))?;
+        let entry = StorageKey::build_with_registry(
+            &metadata.registry,
+            assets,
+            "Account",
+            &[PAYMENT_ASSET, &hex0x(account.as_bytes())],
+        )?;
+        let fork = self.fork.borrow();
+        let Some(value) = fork.storage(fork.head_index(), None, &entry.key()) else {
+            return Ok(0);
+        };
+        u128::decode(&mut &value[..]).map_err(|error| Error::Decode(error.to_string()))
+    }
 }
 
 #[derive(Decode)]

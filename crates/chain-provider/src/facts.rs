@@ -44,12 +44,8 @@ pub(crate) type Reason = (
     UnixSeconds,
     DomainEventKind,
 );
-#[derive(Decode)]
-struct Bank {
-    enabled: bool,
-}
-// Standard ink Mapping/StorageVec handles encode zero bytes. Encoded scalars follow
-// Config, Projects and Bank at manifest.sourceCommit; bundle identity rejects older layouts.
+// Standard ink Mapping/StorageVec/Lazy handles encode zero bytes. Encoded scalars follow
+// Config and Projects at manifest.sourceCommit; bundle identity rejects older layouts.
 #[derive(Decode)]
 struct Dao {
     root: AccountId32,
@@ -74,7 +70,16 @@ struct Dao {
     #[codec(skip)]
     disputes: Vec<EntityId>,
     reasons: u64,
-    bank: Bank,
+}
+/// The storage entry of the Dao's payment asset.
+const PAYMENT_ASSET: u32 = 59;
+
+/// The Dao's payment asset and minimum, once set.
+pub(crate) fn payment_asset(
+    reader: &mut kreivo::Reader<'_>,
+    state: &State,
+) -> Result<Option<protocol::PaymentAsset>, Error> {
+    Storage::new(reader).optional_entry(&state.dao, PAYMENT_ASSET)
 }
 #[derive(Decode)]
 struct WorkerRecord {
@@ -262,10 +267,7 @@ pub(crate) fn read(reader: &mut kreivo::Reader<'_>, state: &State) -> Result<Fac
     let mut reader = Storage::new(reader);
     let origin = state.shell.info.root_account;
     let dao: Dao = reader.root(state)?;
-    if dao.root != state.shell.info.root_account
-        || !dao.bank.enabled
-        || dao.reasons > MAX_SHELL as u64
-    {
+    if dao.root != state.shell.info.root_account || dao.reasons > MAX_SHELL as u64 {
         return Err(Error::InvalidState);
     }
     let mut roles = BTreeMap::new();

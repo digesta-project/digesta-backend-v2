@@ -52,6 +52,7 @@ async fn a_top_up_is_paid_at_the_fake_checkout_and_delivered_once() -> TestResul
     assert_eq!(response.status(), StatusCode::CREATED);
     let created: TopUpView = response.json().await?;
     assert_eq!(created.status, TopUpStatus::AwaitingPayment);
+    assert_eq!(created.asset, crate::tests::fake_payment_asset());
     assert_eq!(created.destination, client_session.view.account_id);
     assert_eq!(
         created.checkout_url,
@@ -88,7 +89,9 @@ async fn a_top_up_is_paid_at_the_fake_checkout_and_delivered_once() -> TestResul
         .replace("http://localhost:8088", &server.url);
     let page = client.get(&checkout).send().await?;
     assert_eq!(page.status(), StatusCode::OK);
-    assert!(page.text().await?.contains("value=\"pay\""));
+    let page = page.text().await?;
+    assert!(page.contains("value=\"pay\""));
+    assert!(page.contains("2.50 tEUR"));
 
     // Paying delivers the amount to the address once, and returns the browser.
     for _ in 0..2 {

@@ -9,9 +9,9 @@ use std::path::PathBuf;
 
 use blake2::{Blake2b, Digest, digest::consts::U16};
 use parity_scale_codec::{Compact, Decode, Encode};
-use protocol::AccountId32;
+use protocol::{AccountId32, AssetLocation};
 use sube::fork::{Diff, SharedFork};
-use sube::metadata::StorageKey;
+use sube::metadata::{KeyValue, StorageKey};
 use sube::{DynValue, scales};
 
 use crate::contracts::{ExecReturnValue, decode_result, hex0x};
@@ -95,12 +95,17 @@ impl Mock<'_> {
         self.0.run(async move |state| state.save(&path)).await
     }
 
-    /// Create the payment asset the pinned contracts name, `Here(1)`, owned
-    /// and issued by `owner`. Kreivo creates assets through governance; a fork
-    /// writes the asset's record. The owner then mints with [`Chain::mint`].
-    pub async fn create_asset(&self, owner: AccountId32) -> Result<()> {
+    /// Create `asset`, owned and issued by `owner`, sufficient, with its
+    /// minimum and metadata. Kreivo creates assets through governance; a fork
+    /// writes the asset's records. The owner then mints with [`Chain::mint`].
+    pub async fn create_asset(
+        &self,
+        asset: AssetLocation,
+        owner: AccountId32,
+        details: NewAsset,
+    ) -> Result<()> {
         self.0
-            .run(async move |state| state.create_asset(owner))
+            .run(async move |state| state.create_asset(asset, owner, &details))
             .await
     }
 
@@ -334,8 +339,60 @@ impl Mock<'_> {
     }
 }
 
-/// The asset the pinned contracts pay in, as the runtime names it.
-pub(crate) const PAYMENT_ASSET: &str = "FungibleAssetLocation::Here(1)";
+/// An asset for [`Mock::create_asset`] to create.
+#[derive(Clone, Debug)]
+pub struct NewAsset {
+    /// The amount every account keeps.
+    pub min_balance: u128,
+    /// Its name.
+    pub name: String,
+    /// Its symbol.
+    pub symbol: String,
+    /// How many decimals its amounts have.
+    pub decimals: u8,
+}
+
+/// What the chain records of an asset: the minimum every account keeps,
+/// whether an account may hold it without other funds, and how to show it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AssetInfo {
+    /// The amount every account keeps.
+    pub min_balance: u128,
+    /// Whether an account may hold it without other funds.
+    pub is_sufficient: bool,
+    /// Its symbol, as the chain stores it; empty without metadata.
+    pub symbol: Vec<u8>,
+    /// How many decimals its amounts have; 0 without metadata.
+    pub decimals: u8,
+}
+
+/// `asset` as the runtime's text format names it, for its storage keys and
+/// calls: the key of `Assets.Asset` has the type of an asset ID.
+pub(crate) fn asset_text(metadata: &sube::Metadata, asset: &AssetLocation) -> Result<String> {
+    let assets = metadata
+        .pallet_by_name("Assets")
+        .ok_or_else(|| Error::Decode("no Assets pallet".into()))?;
+    let entry = StorageKey::build_with_registry::<&str>(&metadata.registry, assets, "Asset", &[])?;
+    let Some(KeyValue::Empty(ty)) = entry.args.first() else {
+        return Err(Error::Decode("Assets.Asset has no asset key".into()));
+    };
+    let bytes = asset.encode();
+    scales::to_text(&scales::Value::new(&bytes, *ty, &metadata.registry))
+        .map_err(|error| Error::Decode(format!("asset ID: {error}")))
+}
+
+/// The key and value type of the `Assets` entry `item` at `keys`.
+fn assets_entry(metadata: &sube::Metadata, item: &str, keys: &[String]) -> Result<StorageKey> {
+    let assets = metadata
+        .pallet_by_name("Assets")
+        .ok_or_else(|| Error::Decode("no Assets pallet".into()))?;
+    Ok(StorageKey::build_with_registry(
+        &metadata.registry,
+        assets,
+        item,
+        keys,
+    )?)
+}
 
 /// A relay chain block, Kreivo's clock.
 const RELAY_BLOCK_MS: u64 = sube::fork::SLOT_DURATION_MS;
@@ -466,24 +523,64 @@ impl Reader<'_> {
         self.state.timestamp()
     }
 
-    /// What `account` holds of the payment asset: its `Assets.Account`
-    /// entry, whose `AssetAccount` starts with the balance, or 0 without one.
-    pub fn asset_balance(&self, account: AccountId32) -> Result<u128> {
+    /// What `account` holds of `asset`: its `Assets.Account` entry, whose
+    /// `AssetAccount` starts with the balance, or 0 without one.
+    pub fn asset_balance(&self, asset: AssetLocation, account: AccountId32) -> Result<u128> {
         let metadata = self.state.sube.metadata();
-        let assets = metadata
-            .pallet_by_name("Assets")
-            .ok_or_else(|| Error::Decode("no Assets pallet".into()))?;
-        let entry = StorageKey::build_with_registry(
-            &metadata.registry,
-            assets,
+        let entry = assets_entry(
+            metadata,
             "Account",
-            &[PAYMENT_ASSET, &hex0x(account.as_bytes())],
+            &[asset_text(metadata, &asset)?, hex0x(account.as_bytes())],
         )?;
         let fork = self.fork.borrow();
         let Some(value) = fork.storage(fork.head_index(), None, &entry.key()) else {
             return Ok(0);
         };
         u128::decode(&mut &value[..]).map_err(|error| Error::Decode(error.to_string()))
+    }
+
+    /// What the chain records of `asset`, or `None` if it does not exist.
+    pub fn asset_info(&self, asset: AssetLocation) -> Result<Option<AssetInfo>> {
+        let metadata = self.state.sube.metadata();
+        let id = [asset_text(metadata, &asset)?];
+        let details = assets_entry(metadata, "Asset", &id)?;
+        let described = assets_entry(metadata, "Metadata", &id)?;
+        let fork = self.fork.borrow();
+        let head = fork.head_index();
+        let Some(value) = fork.storage(head, None, &details.key()) else {
+            return Ok(None);
+        };
+        let invalid = |what: &str| Error::Decode(format!("Assets.{what} does not decode"));
+        let value = scales::Value::new(&value, details.ty, &metadata.registry);
+        let min_balance = value
+            .field("min_balance")
+            .and_then(|field| field.as_u128())
+            .ok_or_else(|| invalid("Asset"))?;
+        let is_sufficient = value
+            .field("is_sufficient")
+            .and_then(|field| field.as_bool())
+            .ok_or_else(|| invalid("Asset"))?;
+        let (symbol, decimals) = match fork.storage(head, None, &described.key()) {
+            None => (Vec::new(), 0),
+            Some(bytes) => {
+                let value = scales::Value::new(&bytes, described.ty, &metadata.registry);
+                let symbol = value
+                    .field("symbol")
+                    .and_then(|field| field.inner().unwrap_or(field).as_bytes())
+                    .ok_or_else(|| invalid("Metadata"))?;
+                let decimals = value
+                    .field("decimals")
+                    .and_then(|field| field.as_u8())
+                    .ok_or_else(|| invalid("Metadata"))?;
+                (symbol.to_vec(), decimals)
+            }
+        };
+        Ok(Some(AssetInfo {
+            min_balance,
+            is_sufficient,
+            symbol,
+            decimals,
+        }))
     }
 }
 
@@ -678,31 +775,39 @@ impl State {
         Self::seal(&fork)
     }
 
-    fn create_asset(&self, owner: AccountId32) -> Result<()> {
+    fn create_asset(&self, asset: AssetLocation, owner: AccountId32, new: &NewAsset) -> Result<()> {
         let fork = self.fork()?;
         let metadata = self.sube.metadata();
-        let assets = metadata
-            .pallet_by_name("Assets")
-            .ok_or_else(|| Error::Decode("no Assets pallet".into()))?;
-        let entry =
-            StorageKey::build_with_registry(&metadata.registry, assets, "Asset", &[PAYMENT_ASSET])?;
+        let id = [asset_text(metadata, &asset)?];
+        let entry = assets_entry(metadata, "Asset", &id)?;
         let key = entry.key();
         {
             let fork = fork.borrow();
             if fork.storage(fork.head_index(), None, &key).is_some() {
-                return Err(Error::Invalid("the payment asset already exists".into()));
+                return Err(Error::Invalid("the asset already exists".into()));
             }
         }
         let owner = hex0x(owner.as_bytes());
         let details = format!(
             "(owner:{owner};issuer:{owner};admin:{owner};freezer:{owner};supply:0;deposit:0;\
-             min_balance:1;is_sufficient:true;accounts:0;sufficients:0;approvals:0;\
-             status:AssetStatus::Live)"
+             min_balance:{};is_sufficient:true;accounts:0;sufficients:0;approvals:0;\
+             status:AssetStatus::Live)",
+            new.min_balance
         );
         let value = scales::from_text(&details, &metadata.registry, entry.ty)
             .map_err(|error| Error::Invalid(format!("AssetDetails: {error}")))?;
+        let described = assets_entry(metadata, "Metadata", &id)?;
+        let text = format!(
+            "(deposit:0;name:{};symbol:{};decimals:{};is_frozen:false)",
+            hex0x(new.name.as_bytes()),
+            hex0x(new.symbol.as_bytes()),
+            new.decimals
+        );
+        let description = scales::from_text(&text, &metadata.registry, described.ty)
+            .map_err(|error| Error::Invalid(format!("AssetMetadata: {error}")))?;
         let mut diff = Diff::default();
         diff.insert(key, value);
+        diff.insert(described.key(), description);
         fork.borrow_mut().set_storage(diff)?;
         Self::seal(&fork)
     }

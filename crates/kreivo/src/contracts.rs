@@ -217,10 +217,7 @@ mod tests {
     fn message_input_is_the_selector_then_the_arguments() {
         // Selectors recorded in the pinned Dao metadata.
         assert_eq!(message("new", ()), [0x9b, 0xae, 0x9d, 0x5e]);
-        assert_eq!(
-            message("configure_accounting", ()),
-            [0x7a, 0x6b, 0x80, 0x76]
-        );
+        assert_eq!(message("payment_asset", ()), [0xfc, 0x55, 0x44, 0x80]);
     }
 
     #[test]

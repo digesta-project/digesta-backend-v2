@@ -15,8 +15,8 @@ macro_rules! record {
 }
 record!(ProjectRecord {
     project_id: EntityId, created_at: Option<UnixSeconds>, client: AccountId32, coordinator: AccountId32,
-    content: MetadataReferenceV1, planning: PlanningView, proposals: u32,
-    execution_escrow: Money, cancelled: bool, completed: bool, evaluations: u32,
+    content: MetadataReferenceV1, planning: PlanningCore, proposals: u32,
+    execution_escrow: Money, payment: Option<PaymentAsset>, cancelled: bool, completed: bool, evaluations: u32,
     active_dispute_id: Option<EntityId>, reasons: u32, disputes: u32
 });
 fn items<T>(length: u32, read: impl FnMut(u32) -> Result<T>) -> Result<Vec<T>> {

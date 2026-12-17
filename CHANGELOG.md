@@ -6,8 +6,8 @@ Upgrading from v0.4.0: start a fresh environment, as for v0.4.0: remove
 `data/chain` and the PostgreSQL volume together. The contract bundles are
 built in the container image of `bundles/Containerfile`, in which
 `bundles/rebuild.py` reproduces them (#98), from a contracts commit whose
-balances are the asset accounts hold (contracts#27). A saved fork refuses
-to start. Clients that used `/api/bramp/*` or `/api/admin/fund` top up
+balances are the asset accounts hold, in the payment asset the Dao chooses
+(contracts#27). A saved fork refuses to start. Clients that used `/api/bramp/*` or `/api/admin/fund` top up
 instead, and `ENABLE_MOCK_FUNDING` is gone: set `PAYMENT_PROVIDER=fake` and
 `PUBLIC_BASE_URL`.
 
@@ -17,11 +17,19 @@ instead, and `ENABLE_MOCK_FUNDING` is gone: set `PAYMENT_PROVIDER=fake` and
   asset to the destination. `GET /api/top-ups/{topUpId}` reads it. The one
   provider is a fake for development and staging (`PAYMENT_PROVIDER=fake`),
   which charges nothing and mints the amount on the fork; Compose enables it.
+- The Dao chooses its payment asset, any asset of Kreivo's Assets pallet, and
+  the minimum of it each account keeps. The embedded fork's is a test euro,
+  `tEUR`, with 2 decimals and a minimum of 10 units.
 - The balance is what an account holds of the payment asset, less the
-  asset's minimum of one unit, which stays in the account: anyone who sends
-  the asset funds an account. A first top-up to an address also delivers the
-  minimum, so the balance rises by the amount. A payout to an account that
-  held nothing shows one unit less than paid.
+  minimum, which stays in the account: anyone who sends the asset funds an
+  account. `GET /api/balance` answers the asset (`asset`: location, symbol,
+  decimals, minimum) in place of `assetId`. A first top-up to an address also
+  delivers the minimum, so the balance rises by the amount. A payout to an
+  account that held nothing shows the minimum less than paid; one below the
+  minimum also brings the minimum, from the Dao. While the asset cannot be
+  paid in, the balance and top-ups answer 503 `payment_asset_unusable`.
+- A project shows `paymentAsset`, the asset it pays in, from its approval.
+  `planning.escrow` is always `"0"`: planning holds no money.
 - Removed: the simulated deposits and withdrawals (`/api/bramp/*`,
   `/api/admin/bramp/*`), the fixture funding route `/api/admin/fund`, their
   commands and `ENABLE_MOCK_FUNDING`. Withdrawals come back with a real

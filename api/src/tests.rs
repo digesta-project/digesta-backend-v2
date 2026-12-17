@@ -352,12 +352,12 @@ fn internal(fake: Arc<Mutex<Fake>>) -> Router {
                 Json(fake.snapshot.clone()).into_response()
             }),
         )
-        // The fake chain's accounts hold nothing of the payment asset.
+        // The fake chain's accounts hold nothing of its payment asset.
         .route(
             "/internal/balance",
             get(|axum::extract::Query(query): axum::extract::Query<BTreeMap<String, String>>| async move {
                 let account = parse(query.get("account").ok_or(Error::Invalid)?)?;
-                Ok::<_, Error>(Json(BalanceView { account, asset_id: 1, available: Money::ZERO }))
+                Ok::<_, Error>(Json(BalanceView { account, asset: fake_payment_asset(), available: Money::ZERO }))
             }),
         )
         .route(
@@ -1488,6 +1488,7 @@ async fn only_client_and_assigned_coordinator_can_cancel_or_dispute() -> TestRes
                 },
                 proposals: vec![],
                 execution_escrow: Money::ZERO,
+                payment_asset: None,
                 cancelled: false,
                 active_dispute_id: None,
             },
@@ -2025,6 +2026,12 @@ pub(crate) fn core_project(
     let object = value.as_object_mut().ok_or("project fixture object")?;
     object.remove("title");
     object.remove("description");
+    // The chain's planning holds no money, and names the asset `payment`.
+    if let Some(planning) = object.get_mut("planning").and_then(|p| p.as_object_mut()) {
+        planning.remove("escrow");
+    }
+    let payment = object.remove("paymentAsset").unwrap_or_default();
+    object.insert("payment".into(), payment);
     object.insert(
         "proposals".into(),
         serde_json::to_value(core_proposals(project, generation)?.0)?,
@@ -2800,4 +2807,14 @@ async fn on_a_fork_a_passkey_logs_in_and_its_session_signs() -> TestResult {
     worker.await??;
     std::fs::remove_dir_all(&data_dir)?;
     Ok(())
+}
+
+/// The payment asset of the fake chain: a test euro.
+pub(crate) fn fake_payment_asset() -> protocol::PaymentAssetView {
+    protocol::PaymentAssetView {
+        asset: protocol::AssetLocation::Here(1),
+        minimum: 10,
+        symbol: "tEUR".into(),
+        decimals: 2,
+    }
 }

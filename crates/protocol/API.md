@@ -117,7 +117,7 @@ API, but clients needing retry safety should always supply one.
 | POST /api/task-storages/{storageId}/tasks | TaskDefinition | CreateTask; canonical write |
 | PUT /api/task-storages/{storageId}/tasks/{taskId} | TaskDefinition | EditTask; canonical write |
 | PATCH /api/task-storages/{storageId}/tasks/{taskId} | TaskProgressRequest | UpdateTaskProgress; canonical write |
-| GET /api/balance | — | Own BalanceView |
+| GET /api/balance | — | Own BalanceView: the Dao's payment asset and what the account may spend of it; 503 `payment_asset_unusable` while the asset cannot be paid in |
 | GET /api/notifications?after=0 | — | NotificationsPage |
 | POST /api/notifications/{notificationId}/read | — | NotificationView |
 | GET /api/events | Last-Event-ID header or after query | SSE NotificationView |

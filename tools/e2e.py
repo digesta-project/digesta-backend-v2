@@ -51,10 +51,15 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+# The test euro the fork pays in, and the minimum of it every account keeps.
+PAYMENT_ASSET = {"asset": {"here": 1}, "minimum": "10", "symbol": "tEUR", "decimals": 2}
+MINIMUM = 10
+
+
 def held(available):
-    """What an account holds, given what it may spend: the asset's minimum of
-    one unit stays in any account that holds some."""
-    return available + (available > 0)
+    """What an account holds, given what it may spend: the asset's minimum
+    stays in any account that holds some."""
+    return available + MINIMUM * (available > 0)
 
 
 class Client:
@@ -354,7 +359,7 @@ def exercise(base, admin_password, _api):
     replay = client.command("POST", milestone_path + "/accept-completion", acceptance, key)
     require(first == replay, "idempotent replay failed")
     balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in (client, coordinator, worker)]
-    require(balances == [9000, 99, 899] and sum(map(held, balances)) == 10001,
+    require(balances == [9000, 90, 890] and sum(map(held, balances)) == 10000 + MINIMUM,
             "escrow payout conservation failed")
     project = client.request("GET", project_path)
     require(project["executionEscrow"] == "0", "settled funds left in escrow")
@@ -479,9 +484,11 @@ def exercise_dispute(base, admin_password, api):
             == [(30, "Requested", None), (60, "Requested", None), (20, "Closed", None)],
             f"the requests stand as {case['claims']}")
     # A coordinator off the project decides while the Dao has no governance,
-    # once the other party answered: 37 % of the coordinator's fee of 100 and
+    # once the other party answered: 5 % of the coordinator's fee of 100 and
     # the worker's budget of 900, and the rest of the milestone's 1000 back to
-    # the client, who paid 2000 for both.
+    # the client, who paid 2000 for both. The coordinator's 5 is below the
+    # minimum, so the Dao first gives the coordinator's empty account the
+    # minimum.
     decide = f"/api/disputes/{dispute_id}/resolution"
     password = secrets.token_urlsafe(24)
     deciders = []
@@ -508,13 +515,13 @@ def exercise_dispute(base, admin_password, api):
     require([item["disputeId"] for item in listed] == [dispute_id], "the open disputes are not listed")
     anonymous.request("GET", "/api/disputes?status=Open&claim=Requested", expected=400)
     coordinator.command("POST", f"/api/disputes/{dispute_id}/response", {"evidence": reference})
-    decider.command("POST", decide, {"workerPercent": 37})
+    decider.command("POST", decide, {"workerPercent": 5})
     require(anonymous.request("GET", "/api/disputes?status=Open") == [], "a resolved dispute is listed open")
     balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in (client, coordinator, worker)]
-    require(balances == [8630, 36, 332], f"the split paid {balances}")
+    require(balances == [8950, 5, 35], f"the split paid {balances}")
     case = anonymous.request("GET", f"/api/disputes/{dispute_id}")
     resolution = case["dispute"]["resolution"]
-    require(case["dispute"]["status"] == "Resolved" and resolution["workerPercent"] == 37,
+    require(case["dispute"]["status"] == "Resolved" and resolution["workerPercent"] == 5,
             "the dispute does not show its decision")
     require(resolution["decidedBy"] == decider.session["accountId"], "the coordinator did not decide")
     require(case["milestone"]["status"] == "Resolved" and not case["milestone"]["frozen"],
@@ -566,11 +573,12 @@ def exercise_dispute(base, admin_password, api):
             f"the opening's claim stands as {opening_claims}")
     admin.command("POST", f"/api/admin/disputes/{second_dispute}/resolution", {"workerPercent": 100})
     balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in (client, coordinator, worker)]
-    require(balances == [8630, 136, 1232] and sum(map(held, balances)) == 10001,
+    # The client's minimum, and the one the Dao gave the coordinator.
+    require(balances == [8950, 105, 935] and sum(map(held, balances)) == 10000 + 2 * MINIMUM,
             f"the second split paid {balances}")
     project = client.request("GET", project_path)
     require(project["completed"] and project["executionEscrow"] == "0", "the project did not complete")
-    for case_id, percent in ((dispute_id, 37), (second_dispute, 100)):
+    for case_id, percent in ((dispute_id, 5), (second_dispute, 100)):
         case = anonymous.request("GET", f"/api/disputes/{case_id}")
         require(case["dispute"]["resolution"]["workerPercent"] == percent, "a dispute lost its decision")
 def open_with_a_passkey(base, api, client, password, opening):
@@ -616,7 +624,7 @@ def claim_reaches(anonymous, dispute_id, statuses, timeout=900):
 
 def decide_by_referendum(anonymous, client, coordinator, worker, dispute_id, project_path):
     """The community decides: the members reject the client's claim of 0 %,
-    then pass the coordinator's claim of 37 %."""
+    then pass the coordinator's claim of 5 %."""
     claims = f"/api/disputes/{dispute_id}/claims"
     votes = f"/api/disputes/{dispute_id}/votes"
     case = anonymous.request("GET", f"/api/disputes/{dispute_id}")["dispute"]
@@ -641,7 +649,7 @@ def decide_by_referendum(anonymous, client, coordinator, worker, dispute_id, pro
     # provider's watch, is then most likely the first to see the rejection.
     deadline = time.monotonic() + 900
     while True:
-        attempt = coordinator.command("POST", claims, {"workerPercent": 37}, expected_outcome=None)
+        attempt = coordinator.command("POST", claims, {"workerPercent": 5}, expected_outcome=None)
         outcome = attempt["receipt"]["outcome"]
         if outcome["type"] == "Success":
             break
@@ -661,9 +669,9 @@ def decide_by_referendum(anonymous, client, coordinator, worker, dispute_id, pro
         require(time.monotonic() < deadline, "the approved claim did not resolve the dispute")
         time.sleep(3)
     balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in (client, coordinator, worker)]
-    require(balances == [8630, 36, 332], f"the community's split paid {balances}")
+    require(balances == [8950, 5, 35], f"the community's split paid {balances}")
     case = anonymous.request("GET", f"/api/disputes/{dispute_id}")["dispute"]
-    require(case["resolution"]["workerPercent"] == 37, "the dispute does not show the community's decision")
+    require(case["resolution"]["workerPercent"] == 5, "the dispute does not show the community's decision")
     late = client.command("POST", claims, {"workerPercent": 10}, expected_outcome="Failed")
     require(late["receipt"]["outcome"]["code"] == "invalid_dispute_target", "a resolved dispute took a claim")
     deadline = time.monotonic() + 60
@@ -758,6 +766,8 @@ def exercise_multi_milestone(base, admin_password, _api):
     client.command("POST", proposal_path + "/approve", {"expectedRevision": project["proposals"][0]["revision"]})
     project = client.request("GET", project_path)
     require(project["executionEscrow"] == "13000", "full four-milestone execution budget was not locked")
+    require(project["paymentAsset"] == {"asset": PAYMENT_ASSET["asset"], "minimum": PAYMENT_ASSET["minimum"]},
+            "the approved project does not name its payment asset")
     milestones = project["proposals"][0]["milestones"]
     require([item["taskStorage"]["taskStorageId"] for item in milestones] == storages,
             "approval replaced milestone storages")
@@ -807,7 +817,7 @@ def exercise_multi_milestone(base, admin_password, _api):
                 + ["NotStarted"] * max(0, 2 - index), "settlement changed milestone sequence")
         require(project["completed"] == (index == 3), "project completion did not follow final milestone")
         balances = [int(actor.request("GET", "/api/balance")["available"]) for actor in people]
-        require(balances[0] == 7000 and sum(map(held, balances)) + escrow == 20001,
+        require(balances[0] == 7000 and sum(map(held, balances)) + escrow == 20000 + MINIMUM,
                 "multi-team token conservation failed")
         require(list(map(held, balances[3:8])) == expected_balances and balances[8:] == [0] * 5,
                 "wrong workers received payments")
@@ -941,8 +951,9 @@ def exercise_top_ups(owner, outsider):
     require(int(owner.request("GET", "/api/balance")["available"]) == initial, "a declined top-up moved funds")
     outsider.request("GET", "/api/top-ups/" + declined["topUpId"], expected=404)
     paid = owner.top_up(25)
-    require(paid["status"] == "delivered" and paid["amount"] == "25"
+    require(paid["status"] == "delivered" and paid["amount"] == "25" and paid["asset"] == PAYMENT_ASSET
             and paid["destination"] == owner.session["accountId"], "the top-up's terms changed")
+    require(owner.request("GET", "/api/balance")["asset"] == PAYMENT_ASSET, "the balance names another asset")
     require(int(owner.request("GET", "/api/balance")["available"]) == initial + 25,
             "the top-up did not deliver its amount exactly")
 

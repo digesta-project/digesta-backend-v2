@@ -366,6 +366,7 @@ CREATE TABLE top_ups (
     amount BIGINT NOT NULL CHECK (amount > 0),
     method TEXT NOT NULL CHECK (method IN ('card', 'bank')),
     destination TEXT NOT NULL,
+    asset TEXT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('awaiting_payment', 'paid', 'delivered', 'failed')),
     checkout_url TEXT NOT NULL,
     return_url TEXT NOT NULL,

@@ -8256,7 +8256,8 @@
             ]
           },
           "escrow": {
-            "$ref": "#/components/schemas/Money"
+            "$ref": "#/components/schemas/Money",
+            "description": "Always \"0\": planning holds no money."
           },
           "frozen": {
             "type": "boolean"
@@ -8277,6 +8278,7 @@
           "planning",
           "proposals",
           "executionEscrow",
+          "paymentAsset",
           "cancelled",
           "completed",
           "activeDisputeId"
@@ -8319,6 +8321,17 @@
           },
           "executionEscrow": {
             "$ref": "#/components/schemas/Money"
+          },
+          "paymentAsset": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PaymentAsset"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The asset the Project pays in, set when it is approved."
           },
           "cancelled": {
             "type": "boolean"
@@ -8418,6 +8431,7 @@
               }
             ],
             "executionEscrow": "0",
+            "paymentAsset": null,
             "cancelled": false,
             "completed": false,
             "activeDisputeId": null,
@@ -8430,22 +8444,21 @@
         "additionalProperties": false,
         "required": [
           "account",
-          "assetId",
+          "asset",
           "available"
         ],
         "properties": {
           "account": {
             "$ref": "#/components/schemas/AccountId32"
           },
-          "assetId": {
-            "type": "integer",
-            "const": 1
+          "asset": {
+            "$ref": "#/components/schemas/PaymentAssetView"
           },
           "available": {
             "$ref": "#/components/schemas/Money"
           }
         },
-        "description": "What the account may spend of the payment asset: what it holds, less the asset's minimum of one unit, which stays in the account."
+        "description": "What the account may spend of the Dao's payment asset: what it holds, less the asset's minimum, which stays in the account. Escrow is not included."
       },
       "ExecutionOutcome": {
         "oneOf": [
@@ -11456,6 +11469,7 @@
         "required": [
           "topUpId",
           "amount",
+          "asset",
           "method",
           "destination",
           "status",
@@ -11470,6 +11484,9 @@
           },
           "amount": {
             "$ref": "#/components/schemas/Money"
+          },
+          "asset": {
+            "$ref": "#/components/schemas/PaymentAssetView"
           },
           "method": {
             "$ref": "#/components/schemas/PaymentMethod"
@@ -11495,7 +11512,196 @@
             "$ref": "#/components/schemas/UnixSeconds"
           }
         },
-        "description": "A top-up: what reaches the destination's available balance once delivered. A first delivery to an address that holds nothing also brings the asset's minimum."
+        "description": "A top-up, in the Dao's payment asset when it was created: what reaches the destination's available balance once delivered. A first delivery to an address that holds nothing also brings the asset's minimum."
+      },
+      "Para": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "pallet",
+          "index"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "pallet": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          }
+        },
+        "description": "An asset of a parachain's pallet: the parachain, the pallet's index there and the asset's index in the pallet."
+      },
+      "NetworkId": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "polkadot",
+              "kusama"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "ethereum"
+            ],
+            "properties": {
+              "ethereum": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "chainId"
+                ],
+                "properties": {
+                  "chainId": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "description": "A consensus system Kreivo names assets of."
+      },
+      "AssetLocation": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "here"
+            ],
+            "properties": {
+              "here": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sibling"
+            ],
+            "properties": {
+              "sibling": {
+                "$ref": "#/components/schemas/Para"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "external"
+            ],
+            "properties": {
+              "external": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "network",
+                  "child"
+                ],
+                "properties": {
+                  "network": {
+                    "$ref": "#/components/schemas/NetworkId"
+                  },
+                  "child": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/Para"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "description": "An asset of Kreivo's Assets pallet: created on Kreivo (`here`), on a sibling parachain, or on another consensus system.",
+        "examples": [
+          {
+            "here": 1
+          }
+        ]
+      },
+      "PaymentAsset": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "asset",
+          "minimum"
+        ],
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/AssetLocation"
+          },
+          "minimum": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "description": "Raw units every account keeps."
+          }
+        },
+        "description": "The asset a Project pays in, recorded when it is approved, and the minimum every account keeps."
+      },
+      "PaymentAssetView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "asset",
+          "minimum",
+          "symbol",
+          "decimals"
+        ],
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/AssetLocation"
+          },
+          "minimum": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "description": "Raw units every account keeps."
+          },
+          "symbol": {
+            "type": "string",
+            "description": "The asset's symbol on the chain. Treat it as text, not markup."
+          },
+          "decimals": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255,
+            "description": "Show an amount as its raw units divided by 10^decimals."
+          }
+        },
+        "description": "The Dao's payment asset and how to show its amounts.",
+        "examples": [
+          {
+            "asset": {
+              "here": 1
+            },
+            "minimum": "10",
+            "symbol": "tEUR",
+            "decimals": 2
+          }
+        ]
       }
     }
   },

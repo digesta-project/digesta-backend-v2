@@ -43,6 +43,9 @@ impl From<Refused> for crate::state::Error {
         if refused.status == StatusCode::NOT_FOUND {
             return Self::NotFound;
         }
+        if refused.code.as_deref() == Some("payment_asset_unusable") {
+            return Self::PaymentAssetUnusable;
+        }
         tracing::warn!(status = %refused.status, code = refused.code.as_deref().unwrap_or("unknown"),
             "the chain answered with a failure");
         Self::Dependency
@@ -366,16 +369,17 @@ impl Chain {
         }
     }
 
-    /// Deliver `amount` of the payment asset to `to` for the payment
+    /// Deliver `amount` of `payment`'s asset to `to` for the payment
     /// `reference`, once: a repeat delivers nothing.
     pub(crate) async fn deliver_payment(
         &self,
         reference: EntityId,
+        payment: protocol::PaymentAsset,
         to: Account,
         amount: u128,
     ) -> Result<bool, Error> {
         match self {
-            Self::Kreivo(chain) => chain.deliver_payment(reference, to, amount).await,
+            Self::Kreivo(chain) => chain.deliver_payment(reference, payment, to, amount).await,
             #[cfg(test)]
             Self::Fake(fake) => Ok(fake.deliver_payment(reference, to, amount)),
         }

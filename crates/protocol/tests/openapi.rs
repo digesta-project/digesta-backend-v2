@@ -157,6 +157,8 @@ fn check_examples<T: DeserializeOwned + Serialize>(
 fn documented_examples_roundtrip_through_the_frozen_rust_dtos()
 -> Result<(), Box<dyn std::error::Error>> {
     let doc = document()?;
+    check_examples::<PaymentAssetView>(&doc, "PaymentAssetView")?;
+    check_examples::<AssetLocation>(&doc, "AssetLocation")?;
     check_examples::<Money>(&doc, "Money")?;
     check_examples::<EvidenceReference>(&doc, "EvidenceReference")?;
     check_examples::<EvidenceRequest>(&doc, "EvidenceRequest")?;

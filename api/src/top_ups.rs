@@ -1,9 +1,10 @@
 //! Top-ups: a client pays at a payment provider's checkout, and the provider
 //! delivers the payment asset to an address, whose balance it then is.
 //!
-//! The one provider is a fake, for development and staging: its checkout is
-//! a page of this API, it charges nothing, and paying mints the asset to the
-//! address on the fork, once per top-up.
+//! A top-up is in the Dao's payment asset when it is created. The one
+//! provider is a fake, for development and staging: its checkout is a page of
+//! this API, it charges nothing, and paying mints the asset to the address on
+//! the fork, once per top-up.
 use std::{collections::BTreeSet, env, sync::Arc};
 
 use axum::{
@@ -13,7 +14,10 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use protocol::{AccountId32, EntityId, Money, PaymentMethod, TopUpStatus, UnixSeconds};
+use protocol::{
+    AccountId32, EntityId, Money, PaymentAsset, PaymentAssetView, PaymentMethod, TopUpStatus,
+    UnixSeconds,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::{Row, postgres::PgRow};
 
@@ -42,6 +46,7 @@ pub(crate) struct CreateTopUpRequest {
 pub(crate) struct TopUpView {
     pub(crate) top_up_id: EntityId,
     pub(crate) amount: Money,
+    pub(crate) asset: PaymentAssetView,
     pub(crate) method: PaymentMethod,
     pub(crate) destination: AccountId32,
     pub(crate) status: TopUpStatus,
@@ -148,6 +153,7 @@ fn stored(row: &PgRow, at: i64) -> Result<Stored, Error> {
             amount: Money::new(
                 u64::try_from(row.try_get::<i64, _>("amount")?).map_err(|_| Error::Internal)?,
             ),
+            asset: serde_json::from_str(&row.try_get::<String, _>("asset")?)?,
             method: decode(&row.try_get::<String, _>("method")?)?,
             destination: parse(&row.try_get::<String, _>("destination")?)?,
             status,
@@ -164,7 +170,7 @@ fn stored(row: &PgRow, at: i64) -> Result<Stored, Error> {
 /// The columns a [`Stored`] top-up is read from.
 macro_rules! columns {
     () => {
-        "top_up_id, owner_account, amount, method, destination, status, \
+        "top_up_id, owner_account, amount, asset, method, destination, status, \
          checkout_url, return_url, created_at, updated_at, expires_at"
     };
 }
@@ -195,6 +201,11 @@ pub(crate) async fn create(
         .transpose()?;
     let owner = session.view.account_id;
     let destination = request.destination.unwrap_or(owner);
+    if let Some(existing) = keyed(&app, owner, key.as_deref()).await? {
+        return same(existing, &request, destination);
+    }
+    // The Dao's payment asset now, which the chain can pay in.
+    let asset = app.chain.balance(destination).await?.asset;
     let id = EntityId::from_bytes(random()?);
     let reference = id.to_string();
     let checkout_url = payments.checkout_url(&reference)?;
@@ -202,13 +213,14 @@ pub(crate) async fn create(
     let inserted = sqlx::query(concat!(
         "INSERT INTO top_ups (",
         columns!(),
-        ", idempotency_key, provider) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11,'fake') \
+        ", idempotency_key, provider) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12,'fake') \
          ON CONFLICT (owner_account, idempotency_key) DO NOTHING RETURNING ",
         columns!()
     ))
     .bind(&reference)
     .bind(owner.to_string())
     .bind(i64::try_from(request.amount.units()).map_err(|_| Error::Invalid)?)
+    .bind(serde_json::to_string(&asset)?)
     .bind(encode(&request.method)?)
     .bind(destination.to_string())
     .bind(encode(&TopUpStatus::AwaitingPayment)?)
@@ -222,17 +234,36 @@ pub(crate) async fn create(
     if let Some(row) = inserted {
         return Ok((StatusCode::CREATED, Json(stored(&row, created_at)?.view)));
     }
-    // The key was used: the same request gets its top-up back.
+    // A concurrent request used the key first.
+    let existing = keyed(&app, owner, key.as_deref())
+        .await?
+        .ok_or(Error::Internal)?;
+    same(existing, &request, destination)
+}
+
+/// The top-up `owner` opened with `key`, if any.
+async fn keyed(app: &App, owner: AccountId32, key: Option<&str>) -> Result<Option<Stored>, Error> {
+    let Some(key) = key else {
+        return Ok(None);
+    };
     let row = sqlx::query(concat!(
         "SELECT ",
         columns!(),
         " FROM top_ups WHERE owner_account=$1 AND idempotency_key=$2"
     ))
     .bind(owner.to_string())
-    .bind(&key)
-    .fetch_one(&app.db)
+    .bind(key)
+    .fetch_optional(&app.db)
     .await?;
-    let existing = stored(&row, created_at)?;
+    row.map(|row| stored(&row, now()?)).transpose()
+}
+
+/// A key's top-up, back to a request with the same terms.
+fn same(
+    existing: Stored,
+    request: &CreateTopUpRequest,
+    destination: AccountId32,
+) -> Result<(StatusCode, Json<TopUpView>), Error> {
     if existing.view.amount != request.amount
         || existing.view.method != request.method
         || existing.view.destination != destination
@@ -287,9 +318,14 @@ async fn advance(
 /// Deliver a paid top-up's asset to its address, then mark it delivered.
 /// The chain delivers a top-up once, so a retry is safe.
 async fn deliver(app: &App, top_up: &TopUpView) -> Result<(), Error> {
+    let payment = PaymentAsset {
+        asset: top_up.asset.asset,
+        minimum: top_up.asset.minimum,
+    };
     app.chain
         .deliver_payment(
             top_up.top_up_id,
+            payment,
             top_up.destination,
             u128::from(top_up.amount.units()),
         )
@@ -346,6 +382,31 @@ async fn checkout_top_up(app: &App, reference: &str) -> Result<Stored, Error> {
     stored(&row, now()?)
 }
 
+/// `amount` in whole units of `asset`, with its escaped symbol.
+fn shown(amount: Money, asset: &PaymentAssetView) -> String {
+    let units = amount.units().to_string();
+    let decimals = usize::from(asset.decimals);
+    let padded = format!("{units:0>width$}", width = decimals + 1);
+    let (whole, fraction) = padded.split_at(padded.len() - decimals);
+    let number = if fraction.is_empty() {
+        whole.to_owned()
+    } else {
+        format!("{whole}.{fraction}")
+    };
+    let mut symbol = String::new();
+    for c in asset.symbol.chars() {
+        match c {
+            '&' => symbol.push_str("&amp;"),
+            '<' => symbol.push_str("&lt;"),
+            '>' => symbol.push_str("&gt;"),
+            '"' => symbol.push_str("&quot;"),
+            '\'' => symbol.push_str("&#39;"),
+            c => symbol.push(c),
+        }
+    }
+    format!("{number} {symbol}")
+}
+
 fn page(top_up: &TopUpView) -> Response {
     let method = match top_up.method {
         PaymentMethod::Card => "Card",
@@ -357,14 +418,15 @@ fn page(top_up: &TopUpView) -> Response {
     } else {
         ""
     };
-    // Every value shown is an integer, an ID or a fixed word: none needs escaping.
+    // The symbol comes from the chain and is escaped; every other value shown
+    // is a number, an ID or a fixed word.
     let html = format!(
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Fake payment provider</title></head>\
          <body><h1>Fake payment provider</h1><p>Nothing is charged.</p>\
          <dl><dt>Amount</dt><dd>{amount}</dd><dt>Method</dt><dd>{method}</dd>\
          <dt>To</dt><dd>{destination}</dd><dt>Reference</dt><dd>{id}</dd>\
          <dt>Status</dt><dd>{status}</dd></dl>{action}</body></html>",
-        amount = top_up.amount.units(),
+        amount = shown(top_up.amount, &top_up.asset),
         destination = top_up.destination,
         id = top_up.top_up_id,
         status = encode(&top_up.status).unwrap_or_default(),
@@ -428,4 +490,26 @@ pub(crate) async fn pay(
         [(header::LOCATION, String::from(back))],
     )
         .into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn amounts_show_in_whole_units_with_an_escaped_symbol() {
+        let asset = |symbol: &str, decimals| PaymentAssetView {
+            asset: protocol::AssetLocation::Here(1),
+            minimum: 1,
+            symbol: symbol.into(),
+            decimals,
+        };
+        assert_eq!(shown(Money::new(250), &asset("tEUR", 2)), "2.50 tEUR");
+        assert_eq!(shown(Money::new(5), &asset("tEUR", 2)), "0.05 tEUR");
+        assert_eq!(shown(Money::new(7), &asset("X", 0)), "7 X");
+        assert_eq!(
+            shown(Money::new(1), &asset("<b>&\"'", 6)),
+            "0.000001 &lt;b&gt;&amp;&quot;&#39;"
+        );
+    }
 }

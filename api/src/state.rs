@@ -37,6 +37,9 @@ pub(crate) enum Error {
     Capacity,
     #[error("dependency unavailable")]
     Dependency,
+    /// The Dao has no payment asset the chain can pay in.
+    #[error("payment asset unusable")]
+    PaymentAssetUnusable,
     #[error(
         "unsupported adapter database schema; use an empty database for this development build"
     )]
@@ -65,6 +68,9 @@ impl Error {
             Self::Conflict(code) => (StatusCode::CONFLICT, code),
             Self::Capacity => (StatusCode::TOO_MANY_REQUESTS, "capacity_exceeded"),
             Self::Dependency => (StatusCode::SERVICE_UNAVAILABLE, "dependency_unavailable"),
+            Self::PaymentAssetUnusable => {
+                (StatusCode::SERVICE_UNAVAILABLE, "payment_asset_unusable")
+            }
             _ => (StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
         }
     }

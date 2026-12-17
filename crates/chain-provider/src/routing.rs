@@ -448,7 +448,10 @@ fn domain_error(code: &str) -> Result<&'static str, Error> {
         "project_instantiation_failed" => Err(Error::Invariant("project_instantiation_failed")),
         "project_code_missing" => Err(Error::Invariant("project_code_missing")),
         "registered_project_required" => Err(Error::Invariant("registered_project_required")),
-        "incomplete_money_coverage" => Err(Error::IncompleteCoverage),
+        // The Dao has no payment asset, or none of it left to give a minimum.
+        "payment_asset_missing" => Ok("payment_asset_missing"),
+        "payment_minimum_unavailable" => Ok("payment_minimum_unavailable"),
+        "invalid_payment_asset" => Ok("invalid_payment_asset"),
         "invalid_worker_state" => Err(Error::Invariant("invalid_worker_state")),
         "invalid_catalog_state" => Err(Error::Invariant("invalid_catalog_state")),
         "invalid_calendar_state" => Err(Error::Invariant("invalid_calendar_state")),

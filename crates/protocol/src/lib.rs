@@ -82,6 +82,8 @@ mod task_results;
 pub use task_results::*;
 mod top_ups;
 pub use top_ups::*;
+mod assets;
+pub use assets::*;
 
 wire_enum!(/// Only one mode can be active; coordinator eligibility is separate.
     WorkerMode { Worker, Coordinator });
@@ -1050,9 +1052,9 @@ dto!(/// Proposal read model; its total is derived from checked quote line items
 dto!(/// Negotiation and settlement of planning, separate from execution.
     PlanningView { revision: u64, status: PlanningStatus, quote: Option<PlanningQuote>, escrow: Money, frozen: bool });
 dto!(/// Project read model; completion follows acceptance of the final funded milestone.
-    ProjectView { project_id: EntityId, #[serde(default)] created_at: Option<UnixSeconds>, client: AccountId32, coordinator: AccountId32, title: String, description: String, planning: PlanningView, proposals: Vec<ProposalView>, execution_escrow: Money, cancelled: bool, completed: bool, #[serde(default)] evaluations: Vec<ProjectEvaluation>, active_dispute_id: Option<EntityId> });
-dto!(/// Available balance for the development payment asset, excluding locked escrow.
-    BalanceView { account: AccountId32, asset_id: u32, available: Money });
+    ProjectView { project_id: EntityId, #[serde(default)] created_at: Option<UnixSeconds>, client: AccountId32, coordinator: AccountId32, title: String, description: String, planning: PlanningView, proposals: Vec<ProposalView>, execution_escrow: Money, #[serde(default)] payment_asset: Option<PaymentAsset>, cancelled: bool, completed: bool, #[serde(default)] evaluations: Vec<ProjectEvaluation>, active_dispute_id: Option<EntityId> });
+dto!(/// What an account may spend of the Dao's payment asset: what it holds, less the minimum it keeps. Escrow is not included.
+    BalanceView { account: AccountId32, asset: PaymentAssetView, available: Money });
 dto!(/// Internal read-only snapshot. Adapter filters confidential project/task data.
     ProviderSnapshot { info: ProviderInfo, catalog: CatalogView, workers: Vec<WorkerView>, projects: Vec<ProjectView> });
 

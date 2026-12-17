@@ -233,16 +233,54 @@ pub(crate) fn cases(
     }
     Ok(cases)
 }
+/// The Dao's payment asset, as the chain describes it. It is unusable, and
+/// refused with `payment_asset_unusable`, when the Dao has none, the chain
+/// does not have it, or the Dao's minimum is below the chain's: payments in
+/// it would fail. An asset that is not sufficient is usable, but only an
+/// account that exists without it, as a pass account does, can be paid in
+/// it: that is logged.
+pub(crate) fn payment_asset(
+    reader: &mut kreivo::Reader<'_>,
+    state: &State,
+) -> Result<PaymentAssetView> {
+    let unusable = || refused(ApiError::infrastructure("payment_asset_unusable"));
+    let payment = facts::payment_asset(reader, state)?.ok_or_else(unusable)?;
+    let info = reader
+        .asset_info(payment.asset)
+        .map_err(|_| refused(ApiError::unavailable()))?
+        .ok_or_else(unusable)?;
+    if payment.minimum < info.min_balance {
+        return Err(unusable());
+    }
+    if !info.is_sufficient {
+        tracing::warn!(
+            asset = ?payment.asset,
+            "the payment asset is not sufficient: an account must exist to be paid in it"
+        );
+    }
+    Ok(PaymentAssetView {
+        asset: payment.asset,
+        minimum: payment.minimum,
+        symbol: String::from_utf8_lossy(&info.symbol).into_owned(),
+        decimals: info.decimals,
+    })
+}
+
 /// What `account` may spend of the payment asset: what it holds, less the
-/// asset's minimum of one unit, which a payment keeps in the account.
-pub(crate) fn balance(reader: &kreivo::Reader<'_>, account: AccountId32) -> Result<BalanceView> {
+/// minimum, which a payment keeps in the account.
+pub(crate) fn balance(
+    reader: &mut kreivo::Reader<'_>,
+    state: &State,
+    account: AccountId32,
+) -> Result<BalanceView> {
+    let asset = payment_asset(reader, state)?;
     let held = reader
-        .asset_balance(account)
+        .asset_balance(asset.asset, account)
         .map_err(|_| refused(ApiError::unavailable()))?;
-    let available = u64::try_from(held.saturating_sub(1)).unwrap_or(u64::MAX);
+    let available = u64::try_from(held.saturating_sub(asset.minimum)).unwrap_or(u64::MAX);
     Ok(BalanceView {
         account,
-        asset_id: 1,
+        asset,
         available: Money::new(available),
     })
 }

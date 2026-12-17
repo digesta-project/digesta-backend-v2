@@ -86,13 +86,22 @@ are internal deployment probes, not public gateway routes.
 
 ### Top-ups
 
-An account's balance is what it holds of the payment asset; what it may
-spend leaves the asset's minimum of one unit in the account. A client tops it
-up at a payment provider: `POST /api/top-ups` opens a checkout, the browser
-goes to its `checkoutUrl`, and the provider sends it back to the `returnUrl`
-with `topUpId` added. The provider delivers the amount to the destination,
-and the first delivery to an address that holds nothing also brings the
-minimum.
+The Dao chooses its payment asset, any asset of Kreivo's Assets pallet, and
+the minimum of it every account keeps. `GET /api/balance` answers the asset
+(its location, symbol, decimals and minimum) and what the account may spend:
+what it holds, less the minimum. Amounts are raw units; show them divided by
+`10^decimals`. The API answers 503 `payment_asset_unusable` while the Dao
+has no asset or its minimum is below the chain's, as payments in it would
+fail. An asset that is not sufficient is logged: only accounts that exist
+without it, as pass accounts do, can be paid in it.
+
+A client tops the balance up at a payment provider: `POST /api/top-ups` opens
+a checkout in the payment asset of that moment, the browser goes to its
+`checkoutUrl`, and the provider sends it back to the `returnUrl` with
+`topUpId` added. The provider delivers the amount to the destination, and the
+first delivery to an address that holds nothing also brings the minimum.
+The embedded fork's asset is a test euro, `tEUR`, with 2 decimals and a
+minimum of 10 units (0.10 tEUR).
 
 - `PAYMENT_PROVIDER`: `fake`, or unset for no top-ups. The fake provider is
   for development and staging: its checkout is a page of this API, it charges
@@ -100,6 +109,9 @@ minimum.
 - `PUBLIC_BASE_URL` (with a provider): the browser's origin for this API, one
   of `ALLOWED_ORIGINS`, where the checkout's page is.
 - A paid top-up whose delivery failed is delivered again within a minute.
+- The fake provider mints with the fork's onboarding account, so it delivers
+  only an asset that account issues, as the fork's test euro. A top-up in
+  another asset stays `paid`.
 - A real provider will report payments to a signed endpoint of its own; none
   is wired yet.
 

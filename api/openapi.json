@@ -28,7 +28,8 @@
       "name": "Profiles"
     },
     {
-      "name": "Bramp"
+      "name": "Top-ups",
+      "description": "Paying at a payment provider for the payment asset to reach an account."
     },
     {
       "name": "Marketplace"
@@ -2108,7 +2109,7 @@
         "tags": [
           "Marketplace"
         ],
-        "summary": "Read the caller's available mock payment balance",
+        "summary": "Read what the caller may spend of the payment asset",
         "description": "",
         "security": [
           {
@@ -2630,76 +2631,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ScorePolicy"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/admin/fund": {
-      "post": {
-        "operationId": "fundAccount",
-        "tags": [
-          "Administration"
-        ],
-        "summary": "Mint mock-only payment units",
-        "description": "Administrator only and provider mock-seed feature required. Local testing only, never a production faucet.",
-        "security": [
-          {
-            "sessionCookie": [],
-            "csrfToken": []
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Operation durably accepted. Poll its ID; acknowledgement is not execution success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OperationRef"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthenticated"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "413": {
-            "$ref": "#/components/responses/TooLarge"
-          },
-          "429": {
-            "$ref": "#/components/responses/CapacityExceeded"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "503": {
-            "$ref": "#/components/responses/Unavailable"
-          }
-        },
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FundAccountRequest"
               }
             }
           }
@@ -3721,245 +3652,6 @@
             }
           }
         },
-        "responses": {
-          "202": {
-            "$ref": "#/components/responses/AcceptedOperation"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthenticated"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          }
-        }
-      }
-    },
-    "/api/bramp/deposits": {
-      "post": {
-        "operationId": "createMockDeposit",
-        "tags": [
-          "Bramp"
-        ],
-        "summary": "Request a simulated payment deposit",
-        "description": "The provider records fixed owner, destination and amount. No spendable balance changes before operator confirmation.",
-        "security": [
-          {
-            "sessionCookie": [],
-            "csrfToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateDepositRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "$ref": "#/components/responses/AcceptedOperation"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthenticated"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          }
-        }
-      }
-    },
-    "/api/bramp/deposits/{depositId}": {
-      "get": {
-        "operationId": "getMockDeposit",
-        "tags": [
-          "Bramp"
-        ],
-        "summary": "Read my simulated deposit",
-        "description": "Only the owner or system operator can read the request.",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/DepositId"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Deposit request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DepositView"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthenticated"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        }
-      }
-    },
-    "/api/admin/bramp/deposits/{depositId}/confirm": {
-      "post": {
-        "operationId": "confirmMockDeposit",
-        "tags": [
-          "Bramp",
-          "Administration"
-        ],
-        "summary": "Credit a simulated deposit once",
-        "description": "Operator-only signed command. It cannot replace owner, destination or amount; no request body.",
-        "security": [
-          {
-            "sessionCookie": [],
-            "csrfToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/DepositId"
-          },
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
-        "responses": {
-          "202": {
-            "$ref": "#/components/responses/AcceptedOperation"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthenticated"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          }
-        }
-      }
-    },
-    "/api/bramp/withdrawals": {
-      "post": {
-        "operationId": "createMockWithdrawal",
-        "tags": [
-          "Bramp"
-        ],
-        "summary": "Hold free payment units for a simulated withdrawal",
-        "description": "No bank settlement exists. Project escrow and other holds cannot be withdrawn.",
-        "security": [
-          {
-            "sessionCookie": [],
-            "csrfToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateWithdrawalRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "$ref": "#/components/responses/AcceptedOperation"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthenticated"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          }
-        }
-      }
-    },
-    "/api/bramp/withdrawals/{withdrawalId}": {
-      "get": {
-        "operationId": "getMockWithdrawal",
-        "tags": [
-          "Bramp"
-        ],
-        "summary": "Read my simulated withdrawal",
-        "description": "Only the owner or system operator can read the request.",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/WithdrawalId"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Withdrawal request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WithdrawalView"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthenticated"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        }
-      }
-    },
-    "/api/bramp/withdrawals/{withdrawalId}/cancel": {
-      "post": {
-        "operationId": "cancelMockWithdrawal",
-        "tags": [
-          "Bramp"
-        ],
-        "summary": "Return a pending withdrawal hold to free balance",
-        "description": "Owner or operator; actor is derived from the session. No request body. A settled bank withdrawal is not simulated.",
-        "security": [
-          {
-            "sessionCookie": [],
-            "csrfToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/WithdrawalId"
-          },
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
         "responses": {
           "202": {
             "$ref": "#/components/responses/AcceptedOperation"
@@ -6195,6 +5887,204 @@
           }
         }
       }
+    },
+    "/api/top-ups": {
+      "post": {
+        "operationId": "createTopUp",
+        "tags": [
+          "Top-ups"
+        ],
+        "summary": "Open a checkout at the payment provider",
+        "description": "Redirect the browser to the returned checkoutUrl. A retry with the same Idempotency-Key returns the same top-up (200); other terms with it are a 409. 404 when the API has no payment provider.",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTopUpRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The top-up, awaiting payment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopUpView"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The top-up this Idempotency-Key opened.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopUpView"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/top-ups/{topUpId}": {
+      "get": {
+        "operationId": "getTopUp",
+        "tags": [
+          "Top-ups"
+        ],
+        "summary": "Read a top-up the caller opened",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TopUpId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The top-up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopUpView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/payment-providers/fake/checkout/{reference}": {
+      "get": {
+        "operationId": "getFakeCheckout",
+        "tags": [
+          "Top-ups"
+        ],
+        "summary": "The fake payment provider's checkout page",
+        "description": "Development and staging only (PAYMENT_PROVIDER=fake). Charges nothing.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CheckoutReference"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The checkout page.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "operationId": "payFakeCheckout",
+        "tags": [
+          "Top-ups"
+        ],
+        "summary": "Pay or decline at the fake payment provider",
+        "description": "The page's form: action=pay delivers the amount to the destination on the fork, once; action=decline fails the top-up. Either answers 303 to the top-up's returnUrl with topUpId added.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CheckoutReference"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "pay",
+                      "decline"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Back to the return URL."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6370,22 +6260,6 @@
           "$ref": "#/components/schemas/EntityId"
         }
       },
-      "DepositId": {
-        "name": "depositId",
-        "in": "path",
-        "required": true,
-        "schema": {
-          "$ref": "#/components/schemas/EntityId"
-        }
-      },
-      "WithdrawalId": {
-        "name": "withdrawalId",
-        "in": "path",
-        "required": true,
-        "schema": {
-          "$ref": "#/components/schemas/EntityId"
-        }
-      },
       "CredentialId": {
         "name": "credentialId",
         "in": "path",
@@ -6403,6 +6277,22 @@
           "$ref": "#/components/schemas/OperationId"
         },
         "description": "Client-generated operation identity. Reuse unchanged for retries of the same authenticated typed action; different content conflicts. Keep the same key after uncertain transport outcomes. Omission lets the adapter generate one but cannot deduplicate an unacknowledged retry."
+      },
+      "TopUpId": {
+        "name": "topUpId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/EntityId"
+        }
+      },
+      "CheckoutReference": {
+        "name": "reference",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
       }
     },
     "responses": {
@@ -6544,132 +6434,6 @@
       }
     },
     "schemas": {
-      "PositiveAmount": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/Money"
-          },
-          {
-            "type": "string",
-            "pattern": "^[1-9][0-9]*$"
-          }
-        ],
-        "description": "Strictly positive integer asset units. Deposit and withdrawal requests use the development payment asset."
-      },
-      "CreateDepositRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "amount"
-        ],
-        "properties": {
-          "amount": {
-            "$ref": "#/components/schemas/PositiveAmount"
-          }
-        }
-      },
-      "CreateWithdrawalRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "amount"
-        ],
-        "properties": {
-          "amount": {
-            "$ref": "#/components/schemas/PositiveAmount"
-          }
-        }
-      },
-      "DepositView": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "depositId",
-          "owner",
-          "destination",
-          "amount",
-          "status",
-          "createdAt",
-          "confirmedAt"
-        ],
-        "properties": {
-          "depositId": {
-            "$ref": "#/components/schemas/EntityId"
-          },
-          "owner": {
-            "$ref": "#/components/schemas/AccountId32"
-          },
-          "destination": {
-            "$ref": "#/components/schemas/AccountId32"
-          },
-          "amount": {
-            "$ref": "#/components/schemas/PositiveAmount"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "Pending",
-              "Confirmed"
-            ]
-          },
-          "createdAt": {
-            "$ref": "#/components/schemas/UnixSeconds"
-          },
-          "confirmedAt": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/UnixSeconds"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        }
-      },
-      "WithdrawalView": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "withdrawalId",
-          "owner",
-          "amount",
-          "status",
-          "createdAt",
-          "cancelledAt"
-        ],
-        "properties": {
-          "withdrawalId": {
-            "$ref": "#/components/schemas/EntityId"
-          },
-          "owner": {
-            "$ref": "#/components/schemas/AccountId32"
-          },
-          "amount": {
-            "$ref": "#/components/schemas/PositiveAmount"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "Pending",
-              "Cancelled"
-            ]
-          },
-          "createdAt": {
-            "$ref": "#/components/schemas/UnixSeconds"
-          },
-          "cancelledAt": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/UnixSeconds"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        }
-      },
       "SkillRoleAssociation": {
         "type": "object",
         "additionalProperties": false,
@@ -7599,23 +7363,6 @@
           }
         }
       },
-      "FundAccountRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "account",
-          "amount"
-        ],
-        "properties": {
-          "account": {
-            "$ref": "#/components/schemas/AccountId32"
-          },
-          "amount": {
-            "$ref": "#/components/schemas/Money"
-          }
-        },
-        "description": "Administrator-only mock funding; requires provider mock-seed feature. Never a production faucet."
-      },
       "ScorePolicy": {
         "type": "object",
         "additionalProperties": false,
@@ -8509,7 +8256,8 @@
             ]
           },
           "escrow": {
-            "$ref": "#/components/schemas/Money"
+            "$ref": "#/components/schemas/Money",
+            "description": "Always \"0\": planning holds no money."
           },
           "frozen": {
             "type": "boolean"
@@ -8530,6 +8278,7 @@
           "planning",
           "proposals",
           "executionEscrow",
+          "paymentAsset",
           "cancelled",
           "completed",
           "activeDisputeId"
@@ -8572,6 +8321,17 @@
           },
           "executionEscrow": {
             "$ref": "#/components/schemas/Money"
+          },
+          "paymentAsset": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PaymentAsset"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The asset the Project pays in, set when it is approved."
           },
           "cancelled": {
             "type": "boolean"
@@ -8671,6 +8431,7 @@
               }
             ],
             "executionEscrow": "0",
+            "paymentAsset": null,
             "cancelled": false,
             "completed": false,
             "activeDisputeId": null,
@@ -8683,22 +8444,21 @@
         "additionalProperties": false,
         "required": [
           "account",
-          "assetId",
+          "asset",
           "available"
         ],
         "properties": {
           "account": {
             "$ref": "#/components/schemas/AccountId32"
           },
-          "assetId": {
-            "type": "integer",
-            "const": 1
+          "asset": {
+            "$ref": "#/components/schemas/PaymentAssetView"
           },
           "available": {
             "$ref": "#/components/schemas/Money"
           }
         },
-        "description": "Own available development payment asset balance, excluding locked escrow."
+        "description": "What the account may spend of the Dao's payment asset: what it holds, less the asset's minimum, which stays in the account. Escrow is not included."
       },
       "ExecutionOutcome": {
         "oneOf": [
@@ -8999,7 +8759,8 @@
           "DisputeClaimCancelled",
           "DisputeClaimFailed",
           "DisputeVoteCast"
-        ]
+        ],
+        "description": "AccountFunded, DepositRequested, DepositConfirmed, WithdrawalRequested and WithdrawalCancelled are retired: they keep their positions and are no longer emitted."
       },
       "DomainEvent": {
         "type": "object",
@@ -11649,6 +11410,298 @@
             "$ref": "#/components/schemas/ClaimStatus"
           }
         }
+      },
+      "PaymentMethod": {
+        "type": "string",
+        "enum": [
+          "card",
+          "bank"
+        ],
+        "description": "How the client pays at the provider."
+      },
+      "TopUpStatus": {
+        "type": "string",
+        "enum": [
+          "awaiting_payment",
+          "paid",
+          "delivered",
+          "failed",
+          "expired"
+        ],
+        "description": "awaiting_payment until paid at the checkout or past expiresAt (expired); paid once the provider has the money; delivered once the asset reached the destination. failed: declined."
+      },
+      "CreateTopUpRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "amount",
+          "method",
+          "returnUrl"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "returnUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Where the checkout sends the browser back, with `topUpId` added to its query. Its origin must be one of ALLOWED_ORIGINS."
+          },
+          "destination": {
+            "$ref": "#/components/schemas/AccountId32",
+            "description": "The account to top up; the caller's by default."
+          }
+        },
+        "examples": [
+          {
+            "amount": "1000",
+            "method": "card",
+            "returnUrl": "http://localhost:5173/payments/fund"
+          }
+        ]
+      },
+      "TopUpView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "topUpId",
+          "amount",
+          "asset",
+          "method",
+          "destination",
+          "status",
+          "checkoutUrl",
+          "createdAt",
+          "updatedAt",
+          "expiresAt"
+        ],
+        "properties": {
+          "topUpId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "asset": {
+            "$ref": "#/components/schemas/PaymentAssetView"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/AccountId32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TopUpStatus"
+          },
+          "checkoutUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "The provider's checkout: redirect the browser there."
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/UnixSeconds"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/UnixSeconds"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/UnixSeconds"
+          }
+        },
+        "description": "A top-up, in the Dao's payment asset when it was created: what reaches the destination's available balance once delivered. A first delivery to an address that holds nothing also brings the asset's minimum."
+      },
+      "Para": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "pallet",
+          "index"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "pallet": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          }
+        },
+        "description": "An asset of a parachain's pallet: the parachain, the pallet's index there and the asset's index in the pallet."
+      },
+      "NetworkId": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "polkadot",
+              "kusama"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "ethereum"
+            ],
+            "properties": {
+              "ethereum": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "chainId"
+                ],
+                "properties": {
+                  "chainId": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "description": "A consensus system Kreivo names assets of."
+      },
+      "AssetLocation": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "here"
+            ],
+            "properties": {
+              "here": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sibling"
+            ],
+            "properties": {
+              "sibling": {
+                "$ref": "#/components/schemas/Para"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "external"
+            ],
+            "properties": {
+              "external": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "network",
+                  "child"
+                ],
+                "properties": {
+                  "network": {
+                    "$ref": "#/components/schemas/NetworkId"
+                  },
+                  "child": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/Para"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "description": "An asset of Kreivo's Assets pallet: created on Kreivo (`here`), on a sibling parachain, or on another consensus system.",
+        "examples": [
+          {
+            "here": 1
+          }
+        ]
+      },
+      "PaymentAsset": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "asset",
+          "minimum"
+        ],
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/AssetLocation"
+          },
+          "minimum": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "description": "Raw units every account keeps."
+          }
+        },
+        "description": "The asset a Project pays in, recorded when it is approved, and the minimum every account keeps."
+      },
+      "PaymentAssetView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "asset",
+          "minimum",
+          "symbol",
+          "decimals"
+        ],
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/AssetLocation"
+          },
+          "minimum": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "description": "Raw units every account keeps."
+          },
+          "symbol": {
+            "type": "string",
+            "description": "The asset's symbol on the chain. Treat it as text, not markup."
+          },
+          "decimals": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255,
+            "description": "Show an amount as its raw units divided by 10^decimals."
+          }
+        },
+        "description": "The Dao's payment asset and how to show its amounts.",
+        "examples": [
+          {
+            "asset": {
+              "here": 1
+            },
+            "minimum": "10",
+            "symbol": "tEUR",
+            "decimals": 2
+          }
+        ]
       }
     }
   },

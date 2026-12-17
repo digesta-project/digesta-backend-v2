@@ -112,8 +112,6 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// The directory of `dao.contract` and `project.contract`.
     pub contracts_dir: PathBuf,
-    /// Whether the Dao accepts development funding.
-    pub mock_funding: bool,
     /// The username of the operator's pass account.
     pub operator_user: String,
     /// The ID of a community to set up on the fork, with a usage
@@ -189,15 +187,10 @@ fn random<const N: usize>() -> Result<[u8; N], Error> {
     Ok(bytes)
 }
 
-/// Whether the Dao refused `configure_accounting` as already configured,
-/// which it does after reading its balance through the asset extension.
-fn accounting_fixed(returned: &kreivo::Returned) -> bool {
-    returned.reverted
-        && <Result<Result<(), String>, u8> as parity_scale_codec::DecodeAll>::decode_all(
-            &mut &returned.data[..],
-        )
-        .is_ok_and(|answer| answer == Ok(Err("money_configuration_fixed".into())))
-}
+/// The payment asset the embedded fork creates: a test euro.
+const PAYMENT_ASSET: protocol::AssetLocation = protocol::AssetLocation::Here(1);
+/// Raw units of [`PAYMENT_ASSET`] every account keeps: 0.10 tEUR.
+const PAYMENT_MINIMUM: u128 = 10;
 
 fn code(directory: &Path, name: &str) -> Result<Vec<u8>, Error> {
     let bundle: serde_json::Value =
@@ -432,6 +425,7 @@ impl Provider {
                 community: config.community,
                 fork: 0,
                 claims: std::collections::BTreeMap::new(),
+                deliveries: std::collections::BTreeSet::new(),
             })),
             ready: std::sync::atomic::AtomicBool::new(resumed),
             stopped: std::sync::atomic::AtomicBool::new(false),
@@ -508,6 +502,7 @@ impl Provider {
             community: config.community,
             fork: 0,
             claims: std::collections::BTreeMap::new(),
+            deliveries: std::collections::BTreeSet::new(),
         };
         let generation = state.shell.info.provider_instance_id;
         state.dao = chain
@@ -525,12 +520,29 @@ impl Provider {
             .upload(operator, code(&config.contracts_dir, "project")?)
             .await?;
 
-        // The payment asset and the Dao's inventory of it, as the embedded
-        // provider sets them up.
-        chain.mock().create_asset(onboarding.account()).await?;
+        // The payment asset, a test euro the onboarding account issues, and
+        // the Dao's holding of it, from which it gives minimums.
+        chain
+            .mock()
+            .create_asset(
+                PAYMENT_ASSET,
+                onboarding.account(),
+                kreivo::NewAsset {
+                    min_balance: PAYMENT_MINIMUM,
+                    name: "Test Euro".into(),
+                    symbol: "tEUR".into(),
+                    decimals: 2,
+                },
+            )
+            .await?;
         succeeded(
             &chain
-                .mint(onboarding.clone(), state.dao, u128::from(u64::MAX) * 2)
+                .mint(
+                    onboarding.clone(),
+                    PAYMENT_ASSET,
+                    state.dao,
+                    u128::from(u64::MAX) * 2,
+                )
                 .await?,
             "mint",
         )?;
@@ -539,7 +551,7 @@ impl Provider {
         state.sessions.push(opened);
         let mut configuration = vec![
             message("configure_project_code", project_code),
-            message("configure_accounting", config.mock_funding),
+            message("set_payment_asset", (PAYMENT_ASSET, PAYMENT_MINIMUM)),
         ];
         // The community's referenda decide disputes in place of the operator.
         if let Some(community) = config.community.filter(|_| config.governance) {
@@ -549,6 +561,11 @@ impl Provider {
             let run = chain.dry_run(operator, state.dao, input.clone()).await?;
             let value = run.outcome.map_err(|_| Error::InvalidState)?;
             if value.reverted {
+                let reason =
+                    <Result<Result<(), String>, u8> as parity_scale_codec::DecodeAll>::decode_all(
+                        &mut &value.data[..],
+                    );
+                tracing::error!(selector = ?input.get(..4), ?reason, "the Dao refused its configuration");
                 return Err(Error::Invariant("the Dao refused its configuration"));
             }
             succeeded(
@@ -570,9 +587,9 @@ impl Provider {
         self.commit(state, true).await
     }
 
-    /// The Dao at `dao` runs the code of the Dao bundle and instantiates the
-    /// Project bundle's, and its accounting reaches the asset extension. A
-    /// saved fork deployed from other bundles is refused, not migrated.
+    /// The Dao at `dao` runs the code of the Dao bundle, instantiates the
+    /// Project bundle's, and has a payment asset. A saved fork deployed from
+    /// other bundles is refused, not migrated.
     async fn check_contracts(&self, config: &Config, dao: Account) -> Result<(), Error> {
         let bundle = |name| {
             code(&config.contracts_dir, name)
@@ -581,7 +598,7 @@ impl Provider {
         };
         let (dao_code, project_code) = (bundle("dao")?, bundle("project")?);
         let operator = self.0.operator;
-        let input = message("configure_accounting", config.mock_funding);
+        let input = message("payment_asset", ());
         let returned = self
             .0
             .chain
@@ -597,17 +614,16 @@ impl Provider {
                         "the Dao on the fork does not instantiate the Project bundle's code",
                     ));
                 }
-                // Configured accounting refuses to be configured again, after
-                // reading the Dao's balance through the asset extension.
                 Ok(reader.query(operator, dao, &input)?)
             })
             .await??;
-        if accounting_fixed(&returned) {
+        let asset = <Result<Option<protocol::PaymentAsset>, u8> as parity_scale_codec::DecodeAll>::decode_all(
+            &mut &returned.data[..],
+        );
+        if !returned.reverted && matches!(asset, Ok(Ok(Some(_)))) {
             Ok(())
         } else {
-            Err(Error::Invariant(
-                "the Dao's accounting does not reach the asset extension",
-            ))
+            Err(Error::Invariant("the Dao has no payment asset"))
         }
     }
 
@@ -1016,6 +1032,62 @@ impl Provider {
             }
             let (_, opened) = provider.new_session(&username, &device).await?;
             Ok((account, UnixSeconds::new(opened.2 / 1000)))
+        })
+        .await
+    }
+
+    /// Deliver `amount` of the payment asset to `to` for the payment
+    /// `reference`, minted by the asset's issuer: on a fork, what a payment
+    /// provider's transfer would be. An address that holds none of the asset
+    /// also gets its minimum, which stays in the account, so what it may
+    /// spend rises by `amount`. The fork and the record of the reference
+    /// are saved together, so a reference is delivered once; a repeat
+    /// returns `false` and changes nothing.
+    ///
+    /// # Errors
+    /// The chain's refusal of the mint, or a failure to save.
+    pub async fn deliver_payment(
+        &self,
+        reference: protocol::EntityId,
+        payment: protocol::PaymentAsset,
+        to: Account,
+        amount: u128,
+    ) -> Result<bool, Error> {
+        let provider = self.clone();
+        self.detached(async move {
+            let _writer = provider.writer().await?;
+            let mut state = (*provider.current()?).clone();
+            if state.deliveries.contains(&reference) {
+                return Ok(false);
+            }
+            provider.0.chain.mock().follow_clock(now_ms()?).await?;
+            let held = provider
+                .0
+                .chain
+                .mock()
+                .read(move |reader| reader.asset_balance(payment.asset, to))
+                .await??;
+            let minimum = if held == 0 { payment.minimum } else { 0 };
+            let receipt = provider
+                .0
+                .chain
+                .mint(
+                    provider.0.onboarding.clone(),
+                    payment.asset,
+                    to,
+                    amount.checked_add(minimum).ok_or(Error::Limit)?,
+                )
+                .await
+                .map_err(|error| {
+                    provider.unless_definite(error, "a payment delivery's inclusion is unknown")
+                })?;
+            if let Some(failure) = &receipt.failure {
+                tracing::warn!(failure, "the fork refused a payment's delivery");
+                return Err(Error::Invariant("payment_not_delivered"));
+            }
+            state.deliveries.insert(reference);
+            provider.commit(state, true).await?;
+            Ok(true)
         })
         .await
     }
@@ -1758,21 +1830,8 @@ impl ProviderApi for Provider {
             .await
     }
 
-    async fn bramp_deposit(
-        &self,
-        origin: Account,
-        id: protocol::EntityId,
-    ) -> transport::Result<protocol::DepositView> {
-        self.read(move |reader, state| reads::bramp_deposit(reader, state, origin, id))
-            .await
-    }
-
-    async fn bramp_withdrawal(
-        &self,
-        origin: Account,
-        id: protocol::EntityId,
-    ) -> transport::Result<protocol::WithdrawalView> {
-        self.read(move |reader, state| reads::bramp_withdrawal(reader, state, origin, id))
+    async fn payment_balance(&self, account: Account) -> transport::Result<protocol::BalanceView> {
+        self.read(move |reader, state| reads::balance(reader, state, account))
             .await
     }
 }
@@ -1780,7 +1839,6 @@ impl ProviderApi for Provider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use parity_scale_codec::Encode;
 
     type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -1872,30 +1930,5 @@ mod tests {
             ]
         );
         Ok(())
-    }
-
-    #[test]
-    fn only_configured_accounting_shows_the_asset_extension_answered() {
-        let answer = |reverted, error: &str| kreivo::Returned {
-            reverted,
-            data: Ok::<Result<(), String>, u8>(Err(error.into())).encode(),
-        };
-        assert!(accounting_fixed(&answer(true, "money_configuration_fixed")));
-        for refusal in [
-            "asset_transfer_failed",
-            "invalid_asset_state",
-            "project_code_missing",
-        ] {
-            assert!(!accounting_fixed(&answer(true, refusal)));
-        }
-        assert!(!accounting_fixed(&answer(
-            false,
-            "money_configuration_fixed"
-        )));
-        let configured = kreivo::Returned {
-            reverted: false,
-            data: Ok::<Result<(), String>, u8>(Ok(())).encode(),
-        };
-        assert!(!accounting_fixed(&configured));
     }
 }

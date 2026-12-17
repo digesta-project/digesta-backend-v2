@@ -60,6 +60,7 @@ fn all_public_operations_have_valid_references_and_security()
                     | "/api/auth/passkeys/login/options"
                     | "/api/auth/passkeys/login/verify"
                     | "/api/openapi.json"
+                    | "/api/payment-providers/fake/checkout/{reference}"
             ) || (matches!(
                 path.as_str(),
                 "/api/platform"
@@ -126,7 +127,7 @@ fn all_public_operations_have_valid_references_and_security()
             }
         }
     }
-    assert_eq!(operation_ids.len(), 101);
+    assert_eq!(operation_ids.len(), 98);
     assert_eq!(
         doc["components"]["securitySchemes"]["sessionCookie"]["name"],
         "digesta_session"
@@ -156,6 +157,8 @@ fn check_examples<T: DeserializeOwned + Serialize>(
 fn documented_examples_roundtrip_through_the_frozen_rust_dtos()
 -> Result<(), Box<dyn std::error::Error>> {
     let doc = document()?;
+    check_examples::<PaymentAssetView>(&doc, "PaymentAssetView")?;
+    check_examples::<AssetLocation>(&doc, "AssetLocation")?;
     check_examples::<Money>(&doc, "Money")?;
     check_examples::<EvidenceReference>(&doc, "EvidenceReference")?;
     check_examples::<EvidenceRequest>(&doc, "EvidenceRequest")?;
@@ -269,6 +272,8 @@ fn the_document_and_the_wire_enums_list_the_same_values() -> Result<(), Box<dyn 
         ("TaskEventSource", variants::<TaskEventSource>()?),
         ("TaskEventKind", variants::<TaskEventKind>()?),
         ("ClaimStatus", variants::<ClaimStatus>()?),
+        ("PaymentMethod", variants::<PaymentMethod>()?),
+        ("TopUpStatus", variants::<TopUpStatus>()?),
     ];
     for (name, wire) in &enums {
         assert_eq!(&schemas[*name]["enum"], wire, "{name}");

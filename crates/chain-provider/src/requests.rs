@@ -5,8 +5,8 @@ use std::{future::Future, sync::Arc, time::Duration};
 use axum::http::StatusCode;
 use protocol::provider_core::{CoreDisputeView, CoreSnapshot, SkillRequestCore, TaskAllocation};
 use protocol::{
-    AccountId32, AccountNonce, DepositView, EntityId, OperationId, OperationReceipt,
-    ProviderEvents, ProviderInfo, SignedContractCallV1, WithdrawalView,
+    AccountId32, AccountNonce, BalanceView, EntityId, OperationId, OperationReceipt,
+    ProviderEvents, ProviderInfo, SignedContractCallV1,
 };
 use tokio::sync::Semaphore;
 
@@ -85,18 +85,9 @@ impl Requests {
             })
     }
 
-    /// A deposit `account` may read; any other is `404 bramp_request_not_found`.
-    pub async fn deposit(&self, account: AccountId32, id: EntityId) -> Result<DepositView> {
-        self.limited(self.provider.bramp_deposit(account, id))
-            .await
-            .map_err(bramp_read_error)
-    }
-
-    /// A withdrawal `account` may read; any other is `404 bramp_request_not_found`.
-    pub async fn withdrawal(&self, account: AccountId32, id: EntityId) -> Result<WithdrawalView> {
-        self.limited(self.provider.bramp_withdrawal(account, id))
-            .await
-            .map_err(bramp_read_error)
+    /// What `account` may spend of the payment asset.
+    pub async fn balance(&self, account: AccountId32) -> Result<BalanceView> {
+        self.limited(self.provider.payment_balance(account)).await
     }
 
     /// Run a signed call and return its receipt.
@@ -146,19 +137,6 @@ async fn limited<T>(
         .unwrap_or_else(|_| Err(Error::unavailable()))
 }
 
-fn bramp_read_error(error: Error) -> Error {
-    match error.code {
-        "deposit_not_found"
-        | "deposit_owner_or_system_required"
-        | "withdrawal_not_found"
-        | "withdrawal_owner_or_system_required" => Error {
-            code: "bramp_request_not_found",
-            status: StatusCode::NOT_FOUND,
-        },
-        _ => error,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,22 +161,5 @@ mod tests {
         assert_eq!(slow, Err(Error::unavailable()));
         assert_eq!(limited(&permits, TIMEOUT, async { Ok(7) }).await, Ok(7));
         assert_eq!(permits.available_permits(), 1);
-    }
-
-    #[test]
-    fn a_bramp_request_another_account_may_not_read_is_not_found() {
-        for code in [
-            "deposit_not_found",
-            "deposit_owner_or_system_required",
-            "withdrawal_not_found",
-            "withdrawal_owner_or_system_required",
-        ] {
-            let error = bramp_read_error(Error::domain(code));
-            assert_eq!(
-                (error.code(), error.status()),
-                ("bramp_request_not_found", StatusCode::NOT_FOUND)
-            );
-        }
-        assert_eq!(bramp_read_error(Error::unavailable()), Error::unavailable());
     }
 }

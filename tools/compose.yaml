@@ -59,7 +59,10 @@ services:
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
       WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-http://localhost:5173}
       COOKIE_SECURE: "false"
-      ENABLE_MOCK_FUNDING: ${ENABLE_MOCK_FUNDING:-false}
+      # Top-ups through the fake payment provider, whose checkout the browser
+      # reaches at this origin; unset PAYMENT_PROVIDER for none.
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER-fake}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5173}
       DISPUTE_CHANNEL_ALLOW_PARTICIPANTS: ${DISPUTE_CHANNEL_ALLOW_PARTICIPANTS:-false}
     secrets: [derivation-secret, bootstrap-admin-password]
     volumes:

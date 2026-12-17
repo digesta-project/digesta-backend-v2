@@ -19,7 +19,6 @@ pub(crate) struct Facts {
     pub compensation_policy: CompensationPolicy,
     pub workers: BTreeMap<AccountId32, WorkerCore>,
     pub projects: BTreeMap<EntityId, protocol::provider_core::ProjectCore>,
-    pub balances: BTreeMap<AccountId32, Money>,
     pub disputes: BTreeMap<EntityId, Dispute>,
     pub next_task_id: u32,
 }
@@ -36,20 +35,6 @@ pub(crate) fn project_code(
     let header: Dao = Storage::new(reader).entry(dao, 0u32)?;
     Ok(header.project_code)
 }
-pub(crate) fn deposit(
-    reader: &mut kreivo::Reader<'_>,
-    state: &State,
-    id: EntityId,
-) -> Result<Option<DepositView>, Error> {
-    Storage::new(reader).optional_entry(&state.dao, (102u32, id))
-}
-pub(crate) fn withdrawal(
-    reader: &mut kreivo::Reader<'_>,
-    state: &State,
-    id: EntityId,
-) -> Result<Option<WithdrawalView>, Error> {
-    Storage::new(reader).optional_entry(&state.dao, (103u32, id))
-}
 
 pub(crate) type Reason = (
     EntityId,
@@ -59,20 +44,11 @@ pub(crate) type Reason = (
     UnixSeconds,
     DomainEventKind,
 );
-#[derive(Decode)]
-struct Bank {
-    enabled: bool,
-    _mock_funding: bool,
-    #[codec(skip)]
-    accounts: Vec<AccountId32>,
-    _minted: Money,
-    #[codec(skip)]
-    deposits: Vec<EntityId>,
-    #[codec(skip)]
-    withdrawals: Vec<EntityId>,
-}
-// Standard ink Mapping/StorageVec handles encode zero bytes. Encoded scalars follow
-// Config, Projects and Bank at manifest.sourceCommit; bundle identity rejects older layouts.
+#[cfg(test)]
+mod layouts;
+// Standard ink Mapping/StorageVec/Lazy handles encode zero bytes. Encoded scalars follow
+// Config and Projects at manifest.sourceCommit. Bundle identity rejects older contract code;
+// `layouts` checks these copies against the bundles' type metadata.
 #[derive(Decode)]
 struct Dao {
     root: AccountId32,
@@ -97,10 +73,18 @@ struct Dao {
     #[codec(skip)]
     disputes: Vec<EntityId>,
     reasons: u64,
-    bank: Bank,
 }
-#[derive(Decode)]
-struct WorkerRecord {
+/// The storage entry of the Dao's payment asset.
+const PAYMENT_ASSET: u32 = 59;
+
+/// The Dao's payment asset and minimum, once set.
+pub(crate) fn payment_asset(
+    reader: &mut kreivo::Reader<'_>,
+    state: &State,
+) -> Result<Option<protocol::PaymentAsset>, Error> {
+    Storage::new(reader).optional_entry(&state.dao, PAYMENT_ASSET)
+}
+record!(WorkerRecord {
     content: protocol::provider_core::MetadataReferenceV1,
     qualifications: QualificationCounts,
     mode: WorkerMode,
@@ -108,26 +92,23 @@ struct WorkerRecord {
     calendar_id: EntityId,
     worker_score: ReputationView,
     coordinator_score: ReputationView,
-}
-#[derive(Decode)]
-struct QualificationCounts {
+});
+record!(QualificationCounts {
     roles: u32,
     skills: u32,
-}
-#[derive(Decode)]
-struct ProjectProposalRecord {
+});
+record!(ProjectProposalRecord {
     id: EntityId,
     milestones: u32,
-}
-#[derive(Decode)]
-struct RequestRecord {
+});
+record!(RequestRecord {
     request_id: EntityId,
     requester: AccountId32,
     content: protocol::provider_core::CatalogReferenceV1,
     roles: u32,
     status: SkillRequestStatus,
     skill_id: Option<u32>,
-}
+});
 pub(crate) struct Storage<'a, 'b> {
     reader: &'a mut kreivo::Reader<'b>,
     remaining: usize,
@@ -229,9 +210,6 @@ impl<'a, 'b> Storage<'a, 'b> {
         header._proposals = self.index(address, 54)?;
         header.projects = self.index(address, 55)?;
         header.disputes = self.index(address, 56)?;
-        header.bank.accounts = self.index(address, 150)?;
-        header.bank.deposits = self.index(address, 151)?;
-        header.bank.withdrawals = self.index(address, 152)?;
         Ok(header)
     }
     pub(crate) fn value<T: Decode>(
@@ -288,10 +266,7 @@ pub(crate) fn read(reader: &mut kreivo::Reader<'_>, state: &State) -> Result<Fac
     let mut reader = Storage::new(reader);
     let origin = state.shell.info.root_account;
     let dao: Dao = reader.root(state)?;
-    if dao.root != state.shell.info.root_account
-        || !dao.bank.enabled
-        || dao.reasons > MAX_SHELL as u64
-    {
+    if dao.root != state.shell.info.root_account || dao.reasons > MAX_SHELL as u64 {
         return Err(Error::InvalidState);
     }
     let mut roles = BTreeMap::new();
@@ -438,22 +413,6 @@ pub(crate) fn read(reader: &mut kreivo::Reader<'_>, state: &State) -> Result<Fac
     {
         return Err(Error::InvalidState);
     }
-    let mut balances = BTreeMap::new();
-    for account in dao.bank.accounts {
-        balances.insert(account, reader.value(&state.dao, 100, account)?);
-    }
-    for id in dao.bank.deposits {
-        let deposit: DepositView = reader.value(&state.dao, 102, id)?;
-        if deposit.deposit_id != id {
-            return Err(Error::InvalidState);
-        }
-    }
-    for id in dao.bank.withdrawals {
-        let withdrawal: WithdrawalView = reader.value(&state.dao, 103, id)?;
-        if withdrawal.withdrawal_id != id {
-            return Err(Error::InvalidState);
-        }
-    }
     let mut reasons = Vec::new();
     for index in 0..dao.reasons {
         let reason: Reason = reader.value(&state.dao, 19, index)?;
@@ -479,7 +438,6 @@ pub(crate) fn read(reader: &mut kreivo::Reader<'_>, state: &State) -> Result<Fac
         compensation_policy: dao.compensation_policy,
         workers,
         projects,
-        balances,
         disputes,
         next_task_id: dao.next_task_id,
     })

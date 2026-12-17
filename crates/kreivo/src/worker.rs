@@ -274,12 +274,13 @@ impl State {
     pub(crate) async fn mint(
         &mut self,
         issuer: &Key,
+        asset: protocol::AssetLocation,
         to: AccountId32,
         amount: u128,
     ) -> Result<Receipt> {
         let body = format!(
             "(id:{};beneficiary:MultiAddress::Id({});amount:{amount})",
-            crate::mock::PAYMENT_ASSET,
+            crate::mock::asset_text(self.sube.metadata(), &asset)?,
             hex0x(to.as_bytes())
         );
         let call = self.sube.prepare_call("assets/mint", &sube::Text(&body))?;

@@ -33,7 +33,7 @@ to community referenda. A coordinator off a project decides its disputes.
 | Identity | A password is the account's device, derived when a request carries it; a passkey is a second, restricted device. The chain verifies both. Sessions of 15 minutes, CSRF |
 | Marketplace | Qualifications, skill matching, coordinator selection, proposal review, assignments and sequential milestones |
 | Capacity | Integer minutes and ISO-week windows; every milestone assignment reserved on execution approval |
-| Payments | Full execution escrow upfront; exact stored shares paid per accepted milestone; a configurable coordinator percentage, initially 10% |
+| Payments | Top-ups at a payment provider (a fake one for now) deliver the asset an account spends; full execution escrow upfront; exact stored shares paid per accepted milestone; a configurable coordinator percentage, initially 10% |
 | Tasks | IDs, allocator and assignees in the contracts; text and progress in the API; tasks do not decide payouts |
 | Evaluations | Final 1–5 ratings and reputation weighted by minutes, separate from payments |
 | Disputes | Opening on the current rejection, project freeze, public arguments, a private case conversation, and a decision that splits the milestone's escrow by a percentage |
@@ -45,9 +45,8 @@ to community referenda. A coordinator off a project decides its disputes.
 
 - Submission to live Kreivo: following finality, recovering an interrupted
   submission, and an onboarding account that admits members through a proxy.
-- Real or DAO-configured assets, bank integration, currency conversion and
-  external payments. Deposits and withdrawals are simulated with operator
-  confirmation.
+- A real payment provider, withdrawals, DAO-configured assets and currency
+  conversion. Top-ups go through a fake provider that charges nothing.
 - Refunds when a project is cancelled.
 - Per-milestone delivery dates or extensions; target dates are advisory.
 - Password reset: pallet-pass has no recovery call, and the API keeps no seed.

@@ -32,7 +32,7 @@ pub(crate) fn task_allocation(
 pub(crate) fn snapshot(reader: &mut kreivo::Reader<'_>, state: &State) -> Result<CoreSnapshot> {
     let facts = facts::read(reader, state)?;
     Ok(CoreSnapshot {
-        schema_version: 5,
+        schema_version: 6,
         info: info(state),
         catalog: CatalogCore {
             roles: facts.roles.into_values().collect(),
@@ -51,15 +51,6 @@ pub(crate) fn snapshot(reader: &mut kreivo::Reader<'_>, state: &State) -> Result
         },
         workers: facts.workers.into_values().collect(),
         projects: facts.projects.into_values().collect(),
-        balances: facts
-            .balances
-            .into_iter()
-            .map(|(account, available)| BalanceView {
-                account,
-                asset_id: 1,
-                available,
-            })
-            .collect(),
     })
 }
 pub(crate) fn task_state(reader: &mut kreivo::Reader<'_>, state: &State) -> Result<TaskState> {
@@ -242,39 +233,54 @@ pub(crate) fn cases(
     }
     Ok(cases)
 }
-pub(crate) fn bramp_deposit(
+/// The Dao's payment asset, as the chain describes it. It is unusable, and
+/// refused with `payment_asset_unusable`, when the Dao has none, the chain
+/// does not have it, or the Dao's minimum is below the chain's: payments in
+/// it would fail. An asset that is not sufficient is usable, but only an
+/// account that exists without it, as a pass account does, can be paid in
+/// it: that is logged.
+pub(crate) fn payment_asset(
     reader: &mut kreivo::Reader<'_>,
     state: &State,
-    origin: AccountId32,
-    id: EntityId,
-) -> Result<DepositView> {
-    let deposit = facts::deposit(reader, state, id)?
-        .ok_or_else(|| refused(ApiError::domain("deposit_not_found")))?;
-    if deposit.deposit_id != id {
-        return Err(refused(ApiError::unavailable()));
+) -> Result<PaymentAssetView> {
+    let unusable = || refused(ApiError::infrastructure("payment_asset_unusable"));
+    let payment = facts::payment_asset(reader, state)?.ok_or_else(unusable)?;
+    let info = reader
+        .asset_info(payment.asset)
+        .map_err(|_| refused(ApiError::unavailable()))?
+        .ok_or_else(unusable)?;
+    if payment.minimum < info.min_balance {
+        return Err(unusable());
     }
-    if origin != deposit.owner && origin != info(state).root_account {
-        return Err(refused(ApiError::domain(
-            "deposit_owner_or_system_required",
-        )));
+    if !info.is_sufficient {
+        tracing::warn!(
+            asset = ?payment.asset,
+            "the payment asset is not sufficient: an account must exist to be paid in it"
+        );
     }
-    Ok(deposit)
+    Ok(PaymentAssetView {
+        asset: payment.asset,
+        minimum: payment.minimum,
+        symbol: String::from_utf8_lossy(&info.symbol).into_owned(),
+        decimals: info.decimals,
+    })
 }
-pub(crate) fn bramp_withdrawal(
+
+/// What `account` may spend of the payment asset: what it holds, less the
+/// minimum, which a payment keeps in the account.
+pub(crate) fn balance(
     reader: &mut kreivo::Reader<'_>,
     state: &State,
-    origin: AccountId32,
-    id: EntityId,
-) -> Result<WithdrawalView> {
-    let withdrawal = facts::withdrawal(reader, state, id)?
-        .ok_or_else(|| refused(ApiError::domain("withdrawal_not_found")))?;
-    if withdrawal.withdrawal_id != id {
-        return Err(refused(ApiError::unavailable()));
-    }
-    if origin != withdrawal.owner && origin != info(state).root_account {
-        return Err(refused(ApiError::domain(
-            "withdrawal_owner_or_system_required",
-        )));
-    }
-    Ok(withdrawal)
+    account: AccountId32,
+) -> Result<BalanceView> {
+    let asset = payment_asset(reader, state)?;
+    let held = reader
+        .asset_balance(asset.asset, account)
+        .map_err(|_| refused(ApiError::unavailable()))?;
+    let available = u64::try_from(held.saturating_sub(asset.minimum)).unwrap_or(u64::MAX);
+    Ok(BalanceView {
+        account,
+        asset,
+        available: Money::new(available),
+    })
 }

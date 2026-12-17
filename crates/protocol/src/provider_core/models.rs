@@ -2,9 +2,9 @@
 //! selecting an authorized entity and verifying its immutable record.
 use super::MetadataCommitmentV1;
 use crate::{
-    AccountId32, BalanceView, CalendarView, EntityId, Money, PayloadHash, PlanningView,
-    ProjectEvaluation, ProjectView, ProposalView, ProviderInfo, Qualifications, ReputationView,
-    UnixSeconds, WorkerMode, WorkerView,
+    AccountId32, CalendarView, EntityId, Money, PayloadHash, PaymentAsset, PlanningQuote,
+    PlanningStatus, PlanningView, ProjectEvaluation, ProjectView, ProposalView, ProviderInfo,
+    Qualifications, ReputationView, UnixSeconds, WorkerMode, WorkerView,
 };
 use parity_scale_codec::{Decode, Encode};
 use serde::{Deserialize, Serialize};
@@ -37,6 +37,10 @@ macro_rules! core_dto {
             #[doc = concat!("Core field `", stringify!($field), "`.")]
             pub $field: $ty,
         )* }
+        impl $name {
+            /// The field names in SCALE order, which follow the contract's.
+            pub const FIELDS: &'static [&'static str] = &[$(stringify!($field)),*];
+        }
     };
 }
 core_dto!(/// Worker business facts with an immutable directory-name commitment.
@@ -45,11 +49,16 @@ WorkerCore {
     qualifications: Qualifications, mode: WorkerMode, coordinator_eligible: bool,
     calendar: CalendarView, worker_score: ReputationView, coordinator_score: ReputationView
 });
-core_dto!(/// Project business facts. Proposal/task children move in subsequent slices.
+core_dto!(/// Negotiation of planning, which holds no money.
+PlanningCore {
+    revision: u64, status: PlanningStatus, quote: Option<PlanningQuote>, frozen: bool
+});
+core_dto!(/// Project business facts. `payment` is the asset it was approved with.
 ProjectCore {
     project_id: EntityId, created_at: Option<UnixSeconds>, client: AccountId32,
-    coordinator: AccountId32, content: MetadataReferenceV1, planning: PlanningView,
-    proposals: Vec<super::ProposalCore>, execution_escrow: Money, cancelled: bool,
+    coordinator: AccountId32, content: MetadataReferenceV1, planning: PlanningCore,
+    proposals: Vec<super::ProposalCore>, execution_escrow: Money,
+    payment: Option<PaymentAsset>, cancelled: bool,
     completed: bool, evaluations: Vec<ProjectEvaluation>, active_dispute_id: Option<EntityId>
 });
 impl WorkerCore {
@@ -85,9 +94,16 @@ impl ProjectCore {
             coordinator: self.coordinator,
             title,
             description,
-            planning: self.planning,
+            planning: PlanningView {
+                revision: self.planning.revision,
+                status: self.planning.status,
+                quote: self.planning.quote,
+                escrow: Money::ZERO,
+                frozen: self.planning.frozen,
+            },
             proposals,
             execution_escrow: self.execution_escrow,
+            payment_asset: self.payment,
             cancelled: self.cancelled,
             completed: self.completed,
             evaluations: self.evaluations,
@@ -99,5 +115,5 @@ impl ProjectCore {
 core_dto!(/// Current core facts, with task identity and membership only.
 CoreSnapshot {
     schema_version: u16, info: ProviderInfo, catalog: super::CatalogCore,
-    workers: Vec<WorkerCore>, projects: Vec<ProjectCore>, balances: Vec<BalanceView>
+    workers: Vec<WorkerCore>, projects: Vec<ProjectCore>
 });

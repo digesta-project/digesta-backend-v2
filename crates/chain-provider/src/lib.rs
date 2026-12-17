@@ -7,6 +7,20 @@
 //! events of the signed-operation shell.
 #![cfg(feature = "fork")]
 
+/// A copy of a contract's record, decoded from its storage entry. Its fields
+/// keep the contract's names and order, which `facts::layouts` checks.
+macro_rules! record {
+    ($(#[$attr:meta])* $name:ident { $($field:ident: $ty:ty),* $(,)? }) => {
+        $(#[$attr])*
+        #[derive(parity_scale_codec::Decode)]
+        pub(crate) struct $name { $(pub(crate) $field: $ty,)* }
+        #[cfg(test)]
+        impl $name {
+            pub(crate) const FIELDS: &'static [&'static str] = &[$(stringify!($field)),*];
+        }
+    };
+}
+
 mod facts;
 pub mod passkeys;
 mod project_storage;
@@ -121,4 +135,7 @@ pub(crate) struct State {
     /// The claims on each dispute.
     #[serde(default)]
     pub(crate) claims: std::collections::BTreeMap<protocol::EntityId, provider::Claims>,
+    /// The payments delivered to accounts, by their reference.
+    #[serde(default)]
+    pub(crate) deliveries: std::collections::BTreeSet<protocol::EntityId>,
 }

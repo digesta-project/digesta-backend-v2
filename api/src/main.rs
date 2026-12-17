@@ -1,6 +1,5 @@
 //! Independent REST adapter; delivery state never owns business truth.
 mod auth;
-mod bramp;
 mod catalog;
 mod catalog_claims;
 mod catalog_metadata;
@@ -23,6 +22,7 @@ mod state;
 mod submission_comments;
 mod submission_presentations;
 mod tasks;
+mod top_ups;
 
 use state::{App, Config, Error};
 use std::{sync::Arc, time::Duration};
@@ -65,6 +65,9 @@ async fn main() -> Result<(), Error> {
             auth::passkeys::chain::purge(&ticking);
             if let Err(error) = ticking.chain.tick().await {
                 tracing::warn!(%error, "the fork's clock was not moved");
+            }
+            if let Err(error) = top_ups::deliver_paid(&ticking).await {
+                tracing::warn!(%error, "paid top-ups were not delivered");
             }
         }
     });

@@ -218,7 +218,6 @@ async fn project_briefs_are_private_persistent_and_do_not_change_provider_state(
             provider.snapshot.projects,
             [core_project(&project, info().provider_instance_id)?.0]
         );
-        assert!(provider.snapshot.balances.is_empty());
     }
     // Restart the adapter: stored rows survive, and sessions end.
     let config = test_config(app.config.database_url.clone(), &internal)?;

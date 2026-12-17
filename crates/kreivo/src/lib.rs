@@ -37,7 +37,7 @@ pub use identity::{
     passkey_device,
 };
 #[cfg(feature = "fork")]
-pub use mock::{Mock, Origin, Reader};
+pub use mock::{AssetInfo, Mock, NewAsset, Origin, Reader};
 pub use protocol::AccountId32;
 pub use sube::{InvalidTransaction, ValidityError};
 
@@ -381,11 +381,17 @@ impl Chain {
             .await
     }
 
-    /// Mint `amount` of the fork's payment asset to `to`, signed by its
-    /// issuer. See [`Mock::create_asset`].
+    /// Mint `amount` of `asset` to `to`, signed by its issuer. See
+    /// [`Mock::create_asset`].
     #[cfg(feature = "fork")]
-    pub async fn mint(&self, issuer: Key, to: AccountId32, amount: u128) -> Result<Receipt> {
-        self.run(async move |state| state.mint(&issuer, to, amount).await)
+    pub async fn mint(
+        &self,
+        issuer: Key,
+        asset: protocol::AssetLocation,
+        to: AccountId32,
+        amount: u128,
+    ) -> Result<Receipt> {
+        self.run(async move |state| state.mint(&issuer, asset, to, amount).await)
             .await
     }
 

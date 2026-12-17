@@ -11,15 +11,16 @@ calls `Provider` directly: registration, login, password changes and passkeys.
 ## What it does
 
 - **First start.** It forks a snapshot of Kreivo, brings the fork's clock to
-  today, and sets up the Dao with its catalog, the Project code, the payment
-  asset and the Dao's accounting. The
+  today, and sets up the Dao with its catalog, the Project code and its
+  payment asset: a test euro (`tEUR`, 2 decimals, a minimum of 10 units) the
+  onboarding account issues, of which the Dao holds plenty. The
   operator's pass account is registered, funded and then deploys the Dao, which
   makes it the Dao's operator.
 - **Start-up checks.** Every start refuses:
   - a chain whose genesis hash is not Kreivo's (`kreivo::KREIVO_GENESIS`);
   - a runtime without the Contracts, Assets or pass pallet, or one whose pass pallet takes no key devices;
   - a Dao that does not run the code of `dao.contract`, or does not instantiate that of `project.contract`, in the contracts directory;
-  - a Dao whose accounting does not reach the asset extension: configuring it again must be refused as already configured.
+  - a Dao without a payment asset.
 
   A saved fork deployed from other bundles is therefore not resumed: start
   it, and its database, anew. The genesis check names the chain; it does not

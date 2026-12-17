@@ -4,16 +4,10 @@ use crate::{
     Account, Error, MAX_SHELL,
     facts::{Reason, Storage},
 };
-use parity_scale_codec::{Decode, Encode};
+use parity_scale_codec::Encode;
 use protocol::{provider_core::*, *};
 type Result<T> = std::result::Result<T, Error>;
-macro_rules! record {
-    ($name:ident { $($field:ident: $ty:ty),* $(,)? }) => {
-        #[derive(Clone, Encode, Decode)]
-        pub(crate) struct $name { $(pub(crate) $field: $ty,)* }
-    };
-}
-record!(ProjectRecord {
+record!(#[derive(Clone, Encode)] ProjectRecord {
     project_id: EntityId, created_at: Option<UnixSeconds>, client: AccountId32, coordinator: AccountId32,
     content: MetadataReferenceV1, planning: PlanningCore, proposals: u32,
     execution_escrow: Money, payment: Option<PaymentAsset>, cancelled: bool, completed: bool, evaluations: u32,

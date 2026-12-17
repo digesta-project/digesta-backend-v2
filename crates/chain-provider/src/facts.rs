@@ -84,8 +84,7 @@ pub(crate) fn payment_asset(
 ) -> Result<Option<protocol::PaymentAsset>, Error> {
     Storage::new(reader).optional_entry(&state.dao, PAYMENT_ASSET)
 }
-#[derive(Decode)]
-struct WorkerRecord {
+record!(WorkerRecord {
     content: protocol::provider_core::MetadataReferenceV1,
     qualifications: QualificationCounts,
     mode: WorkerMode,
@@ -93,26 +92,23 @@ struct WorkerRecord {
     calendar_id: EntityId,
     worker_score: ReputationView,
     coordinator_score: ReputationView,
-}
-#[derive(Decode)]
-struct QualificationCounts {
+});
+record!(QualificationCounts {
     roles: u32,
     skills: u32,
-}
-#[derive(Decode)]
-struct ProjectProposalRecord {
+});
+record!(ProjectProposalRecord {
     id: EntityId,
     milestones: u32,
-}
-#[derive(Decode)]
-struct RequestRecord {
+});
+record!(RequestRecord {
     request_id: EntityId,
     requester: AccountId32,
     content: protocol::provider_core::CatalogReferenceV1,
     roles: u32,
     status: SkillRequestStatus,
     skill_id: Option<u32>,
-}
+});
 pub(crate) struct Storage<'a, 'b> {
     reader: &'a mut kreivo::Reader<'b>,
     remaining: usize,

@@ -37,6 +37,10 @@ macro_rules! core_dto {
             #[doc = concat!("Core field `", stringify!($field), "`.")]
             pub $field: $ty,
         )* }
+        impl $name {
+            /// The field names in SCALE order, which follow the contract's.
+            pub const FIELDS: &'static [&'static str] = &[$(stringify!($field)),*];
+        }
     };
 }
 core_dto!(/// Worker business facts with an immutable directory-name commitment.

@@ -44,8 +44,11 @@ pub(crate) type Reason = (
     UnixSeconds,
     DomainEventKind,
 );
+#[cfg(test)]
+mod layouts;
 // Standard ink Mapping/StorageVec/Lazy handles encode zero bytes. Encoded scalars follow
-// Config and Projects at manifest.sourceCommit; bundle identity rejects older layouts.
+// Config and Projects at manifest.sourceCommit. Bundle identity rejects older contract code;
+// `layouts` checks these copies against the bundles' type metadata.
 #[derive(Decode)]
 struct Dao {
     root: AccountId32,

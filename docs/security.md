@@ -112,7 +112,7 @@ dependencies:
 | Purpose | Crates |
 |---|---|
 | HTTP and async | axum, tokio |
-| PostgreSQL | sqlx (tracking upstream `main`; the lock holds the tested commit) |
+| PostgreSQL | sqlx |
 | Wire data | serde/JSON for the API, SCALE for contract calls |
 | Kreivo | virto-sdk's sube, pass and libwallet (sr25519); sube-fork and smoldot for the in-process fork |
 | Validation | `url` for structural HTTPS checks; nothing is fetched |
@@ -139,8 +139,8 @@ exceptions, each with its reason, are in [deny.toml](../deny.toml) and
 
 `cargo audit` reads the whole lock file, so it also fails on a crate that is
 locked but not compiled. Advisories are fetched at each run, so one published
-after a merge fails the next run. Git sources are allowed only for sqlx and
-virto-sdk, with an explicit branch or revision; the lock pins the commit. Dependabot watches the Cargo workspace and the
+after a merge fails the next run. The only Git source allowed is virto-sdk,
+with an explicit revision. Dependabot watches the Cargo workspace and the
 GitHub Actions, which are pinned by commit. A passing check is not a claim that
 every dependency is safe; build tools and container packages are not audited
 by it, and there are no image scans, SBOMs or signed images.

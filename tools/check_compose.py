@@ -24,7 +24,8 @@ def verify_compose():
     env = dict(os.environ, LOCAL_UID="1000", LOCAL_GID="1000",
                DIGESTA_LOCAL_DIR="/tmp/digesta-config-check-not-created",
                KREIVO_SNAPSHOT="/tmp/digesta-config-check-not-created.snap",
-               ALLOWED_ORIGINS="http://localhost:8088")
+               ALLOWED_ORIGINS="http://localhost:3000")
+    env.pop("PUBLIC_BASE_URL", None)
     args = ["docker", "compose", "-f", str(TOOLS / "compose.yaml")]
     config = json.loads(run(*args, "config", "--format", "json", env=env).stdout)
     services = config["services"]
@@ -57,6 +58,10 @@ def verify_compose():
     api = services["api"]
     assert {s["source"] for s in api["secrets"]} == {"derivation-secret", "bootstrap-admin-password"}
     assert api["environment"]["KREIVO_URL"] == "fork:/run/kreivo/kreivo.snap"
+    # The checkout page is behind the gateway, and the API refuses to start
+    # unless its origin is allowed.
+    assert api["environment"]["PUBLIC_BASE_URL"] == "http://localhost:8088"
+    assert api["environment"]["ALLOWED_ORIGINS"].split(",") == ["http://localhost:3000", "http://localhost:8088"]
     mounts = {volume["target"]: volume for volume in api["volumes"]}
     assert set(mounts) == {"/data", "/run/kreivo/kreivo.snap"}
     assert mounts["/run/kreivo/kreivo.snap"]["read_only"] is True

@@ -54,15 +54,16 @@ services:
       KREIVO_COMMUNITY_GOVERNANCE: ${KREIVO_COMMUNITY_GOVERNANCE:-false}
       BOOTSTRAP_ADMIN_USERNAME: admin
       BOOTSTRAP_ADMIN_PASSWORD_FILE: /run/secrets/bootstrap-admin-password
-      # A frontend's development server, on Vite's default port.
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173}
+      # A frontend's development server, on Vite's default port, and the
+      # gateway, whose checkout page posts to the API.
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173},${PUBLIC_BASE_URL:-http://localhost:8088}
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
       WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-http://localhost:5173}
       COOKIE_SECURE: "false"
       # Top-ups through the fake payment provider, whose checkout the browser
-      # reaches at this origin; unset PAYMENT_PROVIDER for none.
+      # reaches through the gateway; an empty PAYMENT_PROVIDER for none.
       PAYMENT_PROVIDER: ${PAYMENT_PROVIDER-fake}
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5173}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8088}
       DISPUTE_CHANNEL_ALLOW_PARTICIPANTS: ${DISPUTE_CHANNEL_ALLOW_PARTICIPANTS:-false}
     secrets: [derivation-secret, bootstrap-admin-password]
     volumes:

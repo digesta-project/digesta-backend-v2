@@ -72,8 +72,8 @@ inspect it. Image tags are local development tags, not release digests.
 ### A frontend
 
 A frontend is built and served on its own and uses the
-[documented API](../crates/protocol/API.md). Compose allows one origin by
-default, `http://localhost:5173` (Vite's development server), and accepts
+[documented API](../crates/protocol/API.md). By default Compose allows a
+frontend at `http://localhost:5173` (Vite's development server) and accepts
 passkeys made on that page. For another origin, set its **exact** value and
 recreate the API:
 
@@ -89,6 +89,12 @@ default), and a non-local origin must use HTTPS. `http://127.0.0.1:5173` is a di
 are the same site, so the session cookie works over local HTTP; unrelated
 sites need their own TLS and cookie policy. Use credentialed requests and the
 session's CSRF token; wildcard credentialed CORS is not supported.
+
+A top-up's checkout is a page of the API, which the browser opens at
+`PUBLIC_BASE_URL`: the gateway, `http://localhost:8088`, by default. When the
+browser reaches the API at another origin, set `PUBLIC_BASE_URL` to it. Compose
+allows it beside `ALLOWED_ORIGINS`, so it must be an exact origin too: with a
+path or a trailing slash the API does not start.
 
 ## Development accounts
 

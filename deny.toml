@@ -44,8 +44,5 @@ wildcards = "deny"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-allow-git = [
-  "https://github.com/transact-rs/sqlx",
-  "https://github.com/virto-network/virto-sdk",
-]
-required-git-spec = "branch"
+allow-git = ["https://github.com/virto-network/virto-sdk"]
+required-git-spec = "rev"

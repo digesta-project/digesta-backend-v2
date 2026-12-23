@@ -79,11 +79,12 @@ impl Mock<'_> {
 
     /// Bring the clock of a fork booted from a snapshot taken days ago to
     /// `unix_ms`, the wall clock. The runtime works through every relay block
-    /// the clock skips, so it goes a day at a time.
+    /// the clock skips, so it goes an hour at a time: each step is one request,
+    /// and a request has two minutes, enough for an hour on a slow machine too.
     pub async fn catch_up(&self, unix_ms: u64) -> Result<()> {
         let mut at = self.read(|reader| reader.timestamp()).await??;
-        while at + DAY_MS < unix_ms {
-            at += DAY_MS;
+        while at + STEP_MS < unix_ms {
+            at += STEP_MS;
             self.follow_clock(at).await?;
         }
         self.follow_clock(unix_ms).await
@@ -399,7 +400,7 @@ const RELAY_BLOCK_MS: u64 = sube::fork::SLOT_DURATION_MS;
 /// Skipped relay blocks whose agendas the scheduler serves in one block.
 const SERVED_PER_BLOCK: u32 = 24;
 /// How far [`Mock::catch_up`] moves the clock at a time.
-const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+const STEP_MS: u64 = 60 * 60 * 1000;
 
 /// The pallet's error a dry-run's dispatch failed with, as `Pallet::Error`.
 fn dispatch_failure(metadata: &sube::Metadata, output: &[u8]) -> Option<String> {
